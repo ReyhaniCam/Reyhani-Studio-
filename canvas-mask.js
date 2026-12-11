@@ -186,13 +186,50 @@
   }
 
   /* ---------- Adım 4: Sahte üretim ve sonuç ---------- */
-  function generate() {
-    go(4);
-    $('result').hidden = true; $('loading').hidden = false;
-    const msgs = ['Alan analiz ediliyor…', 'Cam yerleştiriliyor…', 'Görsel hazırlanıyor…'];
-    let i = 0; $('loadingText').textContent = msgs[0];
-    const t = setInterval(() => { $('loadingText').textContent = msgs[++i % msgs.length]; }, 900);
-    setTimeout(() => { clearInterval(t); showResult(); }, 2700);
+  let busy = false;
+  async function generate() {
+    if (busy) return;
+    updateEstimate();
+    if (!S.est || !S.est.ok) return;
+    busy = true; $('nextBtn').disabled = true;
+    let t = null;
+    try {
+      const q = await StudioService.useQuota();          // günlük 3 hak kontrolü
+      if (!q.ok) return showQuotaBlock();
+
+      go(4);
+      $('result').hidden = true; $('loading').hidden = false;
+      const msgs = ['Alan analiz ediliyor…', 'Cam yerleştiriliyor…', 'Görsel hazırlanıyor…'];
+      let i = 0; $('loadingText').textContent = msgs[0];
+      t = setInterval(() => { $('loadingText').textContent = msgs[++i % msgs.length]; }, 900);
+
+      const wait = new Promise((r) => setTimeout(r, 2700));
+      let ai = null;
+      if (StudioService.hasAiKey()) {
+        const inp = StudioService.prepareAiInputs(img, mask);
+        const prompt = StudioService.buildAiPrompt(S.cat, S.sel);
+        ai = await StudioService.generateAiPreview(inp.originalImageBase64, inp.maskImageBase64, prompt, inp.size);
+        ai.inp = inp;
+      }
+      await wait;
+      clearInterval(t);
+
+      showResult();                                       // akıllı önizleme HER ZAMAN çizilir (fallback)
+      $('maskCaption').textContent = 'Cam uygulanmış alan (akıllı önizleme)';
+      if (ai && ai.ok) {
+        try {
+          await StudioService.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
+          $('maskCaption').textContent = 'AI ile giydirilmiş görsel';
+        } catch (e) { /* akıllı önizleme kalır */ }
+      }
+      toast(q.left > 0 ? 'Bugün ' + q.left + ' ücretsiz tasarım hakkınız kaldı.' : 'Bugünkü son ücretsiz tasarım hakkınızı kullandınız.');
+    } finally { clearInterval(t); busy = false; updateNext(); }
+  }
+  function showQuotaBlock() {
+    $('quotaWa').href = StudioService.buildQuotaWaUrl(S.est);
+    $('quotaBox').hidden = false;
+    $('quotaBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('Günlük ücretsiz tasarım limitinize ulaştınız.');
   }
   function showResult() {
     const o = $('origCanvas'), r = $('maskCanvas');
@@ -238,13 +275,26 @@
     if (!tel) { toast('Geçerli bir cep telefonu girin (05xx xxx xx xx).'); $('custPhone').focus(); return null; }
     return { ad: ad, tel: '+' + tel };
   }
+  async function persistOnce(lead) {
+    const key = JSON.stringify([lead, S.est.text, S.est.en, S.est.boy, S.sel]);
+    if (S.savedKey === key) return { ok: true, dup: true };
+    const r = await StudioService.saveOffer(lead, S.est);
+    if (r.ok && !r.local) S.savedKey = key;
+    return r;
+  }
   $('waBtn').addEventListener('click', () => {
     const lead = readLead(); if (!lead || !S.est || !S.est.ok) return;
-    window.open(buildWhatsAppUrl(lead, S.est), '_blank', 'noopener');
+    window.open(buildWhatsAppUrl(lead, S.est), '_blank', 'noopener');   // önce aç (popup engeline takılmasın)
+    persistOnce(lead);                                                  // kayıt arka planda
   });
-  $('saveBtn').addEventListener('click', () => {
+  $('saveBtn').addEventListener('click', async () => {
     const lead = readLead(); if (!lead || !S.est || !S.est.ok) return;
-    toast(saveQuote(lead, S.est) ? 'Teklifiniz sisteme kaydedildi.' : 'Kayıt yapılamadı, tekrar deneyin.');
+    $('saveBtn').disabled = true;
+    const r = await persistOnce(lead);
+    $('saveBtn').disabled = false;
+    toast(!r.ok ? 'Kayıt yapılamadı, lütfen tekrar deneyin.'
+      : r.local ? 'Sunucuya ulaşılamadı, teklif cihazınıza kaydedildi. Lütfen WhatsApp ile de iletin.'
+      : r.dup ? 'Teklifiniz zaten kaydedildi.' : 'Teklifiniz kaydedildi. Sizinle iletişime geçeceğiz.');
   });
 
   /* ---------- Bildirim ---------- */
