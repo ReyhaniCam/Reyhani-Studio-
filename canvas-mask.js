@@ -4,10 +4,10 @@
 
   /* ---------- Kategori verileri ---------- */
   const COLORS = [
-    { id: 'seffaf', ad: 'Şeffaf', rgb: [200, 235, 250], a: 0.28 },
-    { id: 'fume', ad: 'Füme', rgb: [45, 50, 58], a: 0.55 },
-    { id: 'bronz', ad: 'Bronz', rgb: [150, 100, 55], a: 0.5 },
-    { id: 'yesil', ad: 'Yeşil', rgb: [40, 120, 90], a: 0.5 }
+    { id: 'seffaf', ad: 'Şeffaf', rgb: [195, 232, 248], a: 0.24 },
+    { id: 'fume', ad: 'Füme', rgb: [38, 43, 52], a: 0.56 },
+    { id: 'bronz', ad: 'Bronz', rgb: [145, 96, 52], a: 0.48 },
+    { id: 'yesil', ad: 'Yeşil', rgb: [38, 118, 88], a: 0.46 }
   ];
   const CATS = {
     balkon: { ad: 'Cam Balkon', tipAd: 'Profil Tipi',
@@ -21,7 +21,7 @@
   };
 
   /* ---------- Durum ---------- */
-  const S = { step: 1, cat: null, color: COLORS[0], hasImage: false, hasPaint: false, brush: 30 };
+  const S = { step: 1, cat: null, color: COLORS[0], hasImage: false, hasPaint: false, brush: 30, sel: {} };
   let img = null;
   const MAX_W = 1280, MAX_UNDO = 25;
   const view = $('paintCanvas'), vctx = view.getContext('2d');
@@ -185,7 +185,263 @@
     $('clearBtn').disabled = !S.hasPaint;
   }
 
-  /* ---------- Adım 4: Sahte üretim ve sonuç ---------- */
+  /* ---------- Teknik Alan Ölçüm & Prosedürel Render Motoru ---------- */
+  function analyzeMaskBounds() {
+    const w = mask.width, h = mask.height;
+    const data = mctx.getImageData(0, 0, w, h).data;
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+    const colTop = new Int32Array(w).fill(-1);
+    const colBot = new Int32Array(w).fill(-1);
+
+    for (let y = 0; y < h; y++) {
+      const row = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        if (data[row + x * 4 + 3] > 20) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (colTop[x] === -1) colTop[x] = y;
+          colBot[x] = y;
+        }
+      }
+    }
+    if (maxX < minX) return null;
+
+    const bw = Math.max(1, maxX - minX);
+    const bh = Math.max(1, maxY - minY);
+
+    /* Sol (%20) ve sağ (%80) bölgeden üst/alt kenar eğimini hesapla */
+    function avgEdge(arr, xStart, xEnd, fallback) {
+      let sum = 0, cnt = 0;
+      const a = Math.max(minX, Math.round(xStart)), b = Math.min(maxX, Math.round(xEnd));
+      for (let x = a; x <= b; x++) {
+        if (arr[x] !== -1) { sum += arr[x]; cnt++; }
+      }
+      return cnt ? sum / cnt : fallback;
+    }
+
+    const xL = minX + bw * 0.2;
+    const xR = minX + bw * 0.8;
+    const yTopL = avgEdge(colTop, minX + bw * 0.1, minX + bw * 0.3, minY);
+    const yTopR = avgEdge(colTop, minX + bw * 0.7, minX + bw * 0.9, minY);
+    const yBotL = avgEdge(colBot, minX + bw * 0.1, minX + bw * 0.3, maxY);
+    const yBotR = avgEdge(colBot, minX + bw * 0.7, minX + bw * 0.9, maxY);
+
+    const span = Math.max(1, xR - xL);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    return {
+      minX, minY, maxX, maxY, w: bw, h: bh,
+      topY: (x) => clamp(yTopL + (yTopR - yTopL) * ((x - xL) / span), minY, maxY),
+      botY: (x) => clamp(yBotL + (yBotR - yBotL) * ((x - xL) / span), minY, maxY)
+    };
+  }
+
+  function getProfileStyle(sistemId) {
+    if (sistemId === 'katlanir-beyaz') return { fill: '#F1F4F8', hi: '#FFFFFF', sh: '#B8C2CC' };
+    if (sistemId === 'ahsap') return { fill: '#8B5A2B', hi: '#B57B45', sh: '#4E2F12' };
+    return { fill: '#2B3138', hi: '#4A525D', sh: '#14171B' }; // RAL 7016 Antrasit
+  }
+
+  function drawRail(ctx, b, isTop, thickness, st) {
+    const x0 = b.minX - 4, x1 = b.maxX + 4;
+    const y0 = isTop ? b.topY(x0) : b.botY(x0) - thickness;
+    const y1 = isTop ? b.topY(x1) : b.botY(x1) - thickness;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x1, y1 + thickness);
+    ctx.lineTo(x0, y0 + thickness);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(0, Math.min(y0, y1), 0, Math.max(y0, y1) + thickness);
+    grad.addColorStop(0, st.hi);
+    grad.addColorStop(0.35, st.fill);
+    grad.addColorStop(1, st.sh);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    /* Baza iç kenar gölgesi */
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderTechnicalGlass(targetCanvas) {
+    const w = targetCanvas.width, h = targetCanvas.height;
+    const rc = targetCanvas.getContext('2d');
+    rc.clearRect(0, 0, w, h);
+    rc.drawImage(img, 0, 0, w, h);
+
+    const b = analyzeMaskBounds();
+    if (!b) return;
+
+    const tech = document.createElement('canvas');
+    tech.width = w; tech.height = h;
+    const tc = tech.getContext('2d');
+
+    const enCm = +$('widthCm').value || 200;
+    const boyCm = +$('heightCm').value || 150;
+    const [R, G, B] = S.color.rgb;
+    const isMirror = S.cat === 'ayna';
+
+    /* 1. Temel Cam / Ayna Yüzeyi */
+    tc.fillStyle = 'rgba(' + R + ',' + G + ',' + B + ',' + (isMirror ? Math.max(0.42, S.color.a + 0.12) : S.color.a) + ')';
+    tc.fillRect(b.minX, b.minY, b.w, b.h);
+
+    /* 2. Çapraz Mimari Işık & Gökyüzü Yansıması */
+    const refl = tc.createLinearGradient(b.minX, b.minY, b.maxX, b.maxY);
+    if (isMirror) {
+      refl.addColorStop(0, 'rgba(255,255,255,0.42)');
+      refl.addColorStop(0.28, 'rgba(220,235,248,0.12)');
+      refl.addColorStop(0.52, 'rgba(255,255,255,0.36)');
+      refl.addColorStop(0.78, 'rgba(180,205,225,0.10)');
+      refl.addColorStop(1, 'rgba(255,255,255,0.32)');
+    } else {
+      refl.addColorStop(0, 'rgba(255,255,255,0.28)');
+      refl.addColorStop(0.35, 'rgba(255,255,255,0.03)');
+      refl.addColorStop(0.62, 'rgba(255,255,255,0.20)');
+      refl.addColorStop(1, 'rgba(255,255,255,0.05)');
+    }
+    tc.fillStyle = refl;
+    tc.fillRect(b.minX, b.minY, b.w, b.h);
+
+    /* İnce diyagonal cam parlaması şeritleri */
+    tc.save();
+    tc.beginPath();
+    tc.rect(b.minX, b.minY, b.w, b.h);
+    tc.clip();
+    tc.fillStyle = 'rgba(255,255,255,0.10)';
+    for (let s = -0.2; s < 1.2; s += 0.38) {
+      const sx = b.minX + b.w * s;
+      tc.beginPath();
+      tc.moveTo(sx, b.minY);
+      tc.lineTo(sx + b.w * 0.11, b.minY);
+      tc.lineTo(sx - b.w * 0.14, b.maxY);
+      tc.lineTo(sx - b.w * 0.25, b.maxY);
+      tc.closePath();
+      tc.fill();
+    }
+    tc.restore();
+
+    /* 3. Kategoriye Özel Teknik İmalat Detayları */
+    if (S.cat === 'balkon') {
+      const sistem = S.sel.sistem || 'katlanir-beyaz';
+      const st = getProfileStyle(sistem);
+      const isSurme = sistem === 'surme-antrasit';
+      const railH = Math.max(7, Math.min(20, Math.round(b.h * 0.055)));
+      const panels = Math.max(2, Math.min(14, Math.round(enCm / (isSurme ? 85 : 60))));
+
+      /* Dikey H-Fitil veya Sürme Kasa Bölmeleri */
+      for (let i = 1; i < panels; i++) {
+        const px = b.minX + (b.w * i) / panels;
+        const py0 = b.topY(px), py1 = b.botY(px);
+
+        if (isSurme) {
+          tc.fillStyle = st.fill;
+          tc.fillRect(px - 3, py0, 6, py1 - py0);
+          tc.fillStyle = st.hi;
+          tc.fillRect(px - 1, py0, 1.5, py1 - py0);
+        } else {
+          /* Şeffaf polikarbonat H-fitil */
+          tc.fillStyle = 'rgba(225, 245, 255, 0.42)';
+          tc.fillRect(px - 2, py0, 4, py1 - py0);
+          tc.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          tc.fillRect(px - 0.5, py0, 1, py1 - py0);
+          tc.fillStyle = 'rgba(15, 30, 45, 0.22)';
+          tc.fillRect(px + 1.5, py0, 0.8, py1 - py0);
+        }
+      }
+
+      /* Üst ve Alt Alüminyum Baza Profilleri */
+      drawRail(tc, b, true, railH, st);
+      drawRail(tc, b, false, railH, st);
+      if (isSurme) {
+        drawRail(tc, b, false, Math.max(3, Math.round(railH * 0.35)), { fill: '#11151A', hi: '#555E68', sh: '#000' });
+      }
+    } else if (S.cat === 'ayna') {
+      const iscilik = S.sel.iscilik || 'rodajli';
+      if (iscilik === 'baklava') {
+        const step = Math.max(38, Math.min(95, Math.round(b.w / Math.max(3, Math.round(enCm / 35)))));
+        tc.save();
+        tc.beginPath();
+        tc.rect(b.minX, b.minY, b.w, b.h);
+        tc.clip();
+        const diag = b.w + b.h;
+        for (let d = -diag; d < diag; d += step) {
+          /* 45° Baklava V-Derz + Bizote Parlaması */
+          tc.strokeStyle = 'rgba(20, 26, 34, 0.45)';
+          tc.lineWidth = 1.6;
+          tc.beginPath(); tc.moveTo(b.minX + d, b.minY); tc.lineTo(b.minX + d + b.h, b.maxY); tc.stroke();
+          tc.beginPath(); tc.moveTo(b.minX + d, b.maxY); tc.lineTo(b.minX + d + b.h, b.minY); tc.stroke();
+
+          tc.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+          tc.lineWidth = 1.2;
+          tc.beginPath(); tc.moveTo(b.minX + d + 2, b.minY); tc.lineTo(b.minX + d + b.h + 2, b.maxY); tc.stroke();
+          tc.beginPath(); tc.moveTo(b.minX + d + 2, b.maxY); tc.lineTo(b.minX + d + b.h + 2, b.minY); tc.stroke();
+        }
+        tc.restore();
+      } else if (iscilik === 'bizoteli') {
+        const pad = Math.max(6, Math.round(Math.min(b.w, b.h) * 0.04));
+        tc.strokeStyle = 'rgba(255,255,255,0.65)';
+        tc.lineWidth = 2;
+        tc.strokeRect(b.minX + pad, b.minY + pad, b.w - pad * 2, b.h - pad * 2);
+      } else if (iscilik === 'led') {
+        tc.save();
+        tc.shadowColor = 'rgba(255, 224, 165, 0.95)';
+        tc.shadowBlur = 22;
+        tc.strokeStyle = 'rgba(255, 240, 200, 0.9)';
+        tc.lineWidth = 5;
+        tc.strokeRect(b.minX + 4, b.minY + 4, b.w - 8, b.h - 8);
+        tc.restore();
+      }
+    } else if (S.cat === 'vitrin') {
+      const tip = S.sel.tip || 'temperli10';
+      const st = tip === 'lamine' ? { fill: '#2B3138', hi: '#4A525D', sh: '#14171B' } : { fill: '#AEB7C2', hi: '#E6ECF2', sh: '#687380' };
+      const railH = Math.max(6, Math.min(18, Math.round(b.h * 0.045)));
+      const panels = Math.max(1, Math.min(8, Math.round(enCm / 110)));
+
+      for (let i = 1; i < panels; i++) {
+        const px = b.minX + (b.w * i) / panels;
+        tc.fillStyle = 'rgba(210, 235, 248, 0.45)';
+        tc.fillRect(px - 1.5, b.minY, 3, b.h);
+      }
+      drawRail(tc, b, true, railH, st);
+      drawRail(tc, b, false, railH, st);
+
+      if (tip === 'kapi') {
+        const doorX = b.minX + b.w * 0.52;
+        const handleH = Math.round(b.h * 0.34);
+        const handleY = b.minY + Math.round((b.h - handleH) * 0.5);
+        tc.fillStyle = '#D8E0E8';
+        tc.fillRect(doorX - 3, handleY, 6, handleH);
+        tc.fillStyle = '#FFFFFF';
+        tc.fillRect(doorX - 1.5, handleY, 2, handleH);
+      }
+    } else if (S.cat === 'masa') {
+      /* 8-10 mm Temperli Rodaj / Bizote Parlak Kenar */
+      tc.strokeStyle = 'rgba(215, 245, 255, 0.72)';
+      tc.lineWidth = S.sel.islem === 'radus' ? 4 : 2.5;
+      tc.strokeRect(b.minX + 2, b.minY + 2, b.w - 4, b.h - 4);
+    }
+
+    /* 4. Maske Alanıyla Kırp (duvar ve çevre piksellerine taşmaz) */
+    const clipMask = document.createElement('canvas');
+    clipMask.width = w; clipMask.height = h;
+    const cmCtx = clipMask.getContext('2d');
+    cmCtx.filter = 'blur(1.5px)';
+    cmCtx.drawImage(mask, 0, 0, w, h);
+
+    tc.globalCompositeOperation = 'destination-in';
+    tc.drawImage(clipMask, 0, 0, w, h);
+
+    rc.drawImage(tech, 0, 0, w, h);
+  }
+
+  /* ---------- Adım 4: Önizleme ve sonuç ---------- */
   let busy = false;
   async function generate() {
     if (busy) return;
@@ -193,22 +449,22 @@
     if (!S.est || !S.est.ok) { toast('Lütfen geçerli bir en ve boy girin.'); return; }
     busy = true; $('nextBtn').disabled = true;
     let t = null;
-    const svc = (typeof StudioService !== 'undefined') ? StudioService : null;   // yoksa site yine çalışır
+    const svc = (typeof StudioService !== 'undefined') ? StudioService : null;
     try {
-      go(4);                                              // yükleniyor ekranı hemen açılır
+      go(4);
       $('result').hidden = true; $('loading').hidden = false;
-      const msgs = ['Alan analiz ediliyor…', 'Cam yerleştiriliyor…', 'Görsel hazırlanıyor…'];
+      const msgs = ['Alan analiz ediliyor…', 'Profiller yerleştiriliyor…', 'Cam render alınıyor…'];
       let i = 0; $('loadingText').textContent = msgs[0];
-      t = setInterval(() => { $('loadingText').textContent = msgs[++i % msgs.length]; }, 900);
+      t = setInterval(() => { $('loadingText').textContent = msgs[++i % msgs.length]; }, 800);
 
       let left = null;
       if (svc) {
-        const q = await svc.useQuota();                   // günlük 3 hak kontrolü
+        const q = await svc.useQuota();
         if (!q.ok) { clearInterval(t); go(3); showQuotaBlock(); return; }
         left = q.left;
       }
 
-      const wait = new Promise((r) => setTimeout(r, 2700));
+      const wait = new Promise((r) => setTimeout(r, 900));
       let ai = null;
       if (svc && svc.hasAiKey()) {
         try {
@@ -221,8 +477,8 @@
       await wait;
       clearInterval(t);
 
-      showResult();                                       // akıllı önizleme HER ZAMAN çizilir (fallback)
-      let cap = 'Cam uygulanmış alan (akıllı önizleme)';
+      showResult();
+      let cap = 'Teknik doğrama & cam önizlemesi';
       if (ai && ai.ok) {
         try {
           await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
@@ -230,48 +486,30 @@
         } catch (e) { ai = { ok: false, reason: 'görsel işlenemedi' }; }
       }
       if (ai && !ai.ok) {
-        console.warn('AI görseli kullanılamadı:', ai.reason);
-        if (svc.debug()) cap += ' – AI kullanılamadı: ' + ai.reason;
+        console.warn('AI kullanılamadı, teknik render gösterildi:', ai.reason);
       }
       $('maskCaption').textContent = cap;
-      if (left !== null) toast(left > 0 ? 'Bugün ' + left + ' ücretsiz tasarım hakkınız kaldı.' : 'Bugünkü son ücretsiz tasarım hakkınızı kullandınız.');
+      if (left !== null && left < 900) toast(left > 0 ? 'Bugün ' + left + ' ücretsiz tasarım hakkınız kaldı.' : 'Bugünkü son ücretsiz tasarım hakkınızı kullandınız.');
     } catch (e) {
       console.error(e); clearInterval(t);
       toast('Tasarım oluşturulamadı: ' + (e && e.message ? e.message : 'bilinmeyen hata'));
       go(3);
     } finally { clearInterval(t); busy = false; updateNext(); }
   }
+
   function showQuotaBlock() {
     $('quotaWa').href = (typeof StudioService !== 'undefined') ? StudioService.buildQuotaWaUrl(S.est) : '#';
     $('quotaBox').hidden = false;
     $('quotaBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast('Günlük ücretsiz tasarım limitinize ulaştınız.');
   }
+
   function showResult() {
     const o = $('origCanvas'), r = $('maskCanvas');
     o.width = r.width = view.width; o.height = r.height = view.height;
     o.getContext('2d').drawImage(img, 0, 0, o.width, o.height);
 
-    // Maske alanını seçilen cam rengiyle boya
-    const tint = document.createElement('canvas');
-    tint.width = mask.width; tint.height = mask.height;
-    const tc = tint.getContext('2d'), [R, G, B] = S.color.rgb;
-    tc.drawImage(mask, 0, 0);
-    tc.globalCompositeOperation = 'source-in';
-    tc.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
-    tc.fillRect(0, 0, tint.width, tint.height);
-
-    const rc = r.getContext('2d');
-    rc.drawImage(img, 0, 0, r.width, r.height);
-    rc.globalAlpha = S.color.a + 0.15;
-    rc.drawImage(tint, 0, 0);
-    rc.globalAlpha = 0.18; // cam parlaması
-    const gr = rc.createLinearGradient(0, 0, r.width, r.height);
-    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, '#ffffff');
-    const g2 = document.createElement('canvas'); g2.width = r.width; g2.height = r.height;
-    const gc = g2.getContext('2d'); gc.fillStyle = gr; gc.fillRect(0, 0, g2.width, g2.height);
-    gc.globalCompositeOperation = 'destination-in'; gc.drawImage(mask, 0, 0);
-    rc.drawImage(g2, 0, 0); rc.globalAlpha = 1;
+    renderTechnicalGlass(r);
 
     updateEstimate();
     const e = S.est;
@@ -285,6 +523,7 @@
     $('estimateText').textContent = e.text;
     $('loading').hidden = true; $('result').hidden = false;
   }
+
   function readLead() {
     const ad = $('custName').value.trim(), tel = normalizePhone($('custPhone').value);
     if (ad.length < 2) { toast('Lütfen adınızı girin.'); $('custName').focus(); return null; }
@@ -300,8 +539,8 @@
   }
   $('waBtn').addEventListener('click', () => {
     const lead = readLead(); if (!lead || !S.est || !S.est.ok) return;
-    window.open(buildWhatsAppUrl(lead, S.est), '_blank', 'noopener');   // önce aç (popup engeline takılmasın)
-    persistOnce(lead);                                                  // kayıt arka planda
+    window.open(buildWhatsAppUrl(lead, S.est), '_blank', 'noopener');
+    persistOnce(lead);
   });
   $('saveBtn').addEventListener('click', async () => {
     const lead = readLead(); if (!lead || !S.est || !S.est.ok) return;
