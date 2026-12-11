@@ -129,3 +129,5 @@ figcaption{padding:8px 12px;font-size:.85rem;color:var(--muted)}
 input[type=text],input[type=tel]{width:100%;min-height:48px;background:var(--anth);border:1.5px solid var(--line);border-radius:12px;padding:0 12px;outline:none}
 input[type=text]:focus,input[type=tel]:focus{border-color:var(--glass)}
 @media(min-width:760px){.opts{grid-template-columns:repeat(3,1fr)}.lead-form{grid-template-columns:1fr 1fr}}
+.quota-box{display:grid;gap:12px;background:#3a1f1f;border:1px solid #c9605a;border-radius:var(--r);padding:14px;font-size:.92rem}
+.quota-box .btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
