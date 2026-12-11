@@ -68,6 +68,10 @@
       </div>
       <p class="hint" id="areaHint">Ölçüleri girdiğinizde alan hesaplanır.</p>
       <div class="estimate" id="estimateBox" aria-live="polite"></div>
+      <div class="quota-box" id="quotaBox" hidden>
+        <p>Günlük ücretsiz tasarım limitinize ulaştınız. Detaylı keşif ve sınırsız çizim için WhatsApp üzerinden Reyhani Cam ile iletişime geçin.</p>
+        <a class="btn primary" id="quotaWa" href="#" target="_blank" rel="noopener">WhatsApp ile İletişime Geç</a>
+      </div>
     </div>
   </section>
 
@@ -81,7 +85,7 @@
       <h2>Tasarımınız hazır</h2>
       <div class="compare">
         <figure><canvas id="origCanvas"></canvas><figcaption>Orijinal fotoğraf</figcaption></figure>
-        <figure><canvas id="maskCanvas"></canvas><figcaption>Cam uygulanmış alan</figcaption></figure>
+        <figure><canvas id="maskCanvas"></canvas><figcaption id="maskCaption">Cam uygulanmış alan</figcaption></figure>
       </div>
       <ul class="summary" id="summary"></ul>
       <p class="estimate-big" id="estimateText"></p>
@@ -107,7 +111,10 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="modules-data.js"></script>
+<script src="firebase-ai-service.js"></script>
 <script src="canvas-mask.js"></script>
 </body>
 </html>
