@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0C1626">
+<title>Reyhani Cam | Dijital Tasarım &amp; Teklif Stüdyosu</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><strong>Reyhani Cam</strong><small>Dijital Tasarım &amp; Teklif Stüdyosu</small></div></div>
+  <ol class="stepper" id="stepper" aria-label="Adımlar">
+    <li data-s="1" class="on">Kategori</li>
+    <li data-s="2">Fotoğraf</li>
+    <li data-s="3">Ölçü</li>
+    <li data-s="4">Önizleme</li>
+  </ol>
+</header>
+
+<main class="wrap">
+
+  <!-- ADIM 1 -->
+  <section class="step on" id="step1">
+    <h1>Ne için cam istiyorsunuz?</h1>
+    <p class="lead">Kategoriyi seçin, fotoğrafınız üzerinde nasıl duracağını birlikte görelim.</p>
+    <div class="cards" id="catCards">
+      <button class="card" data-cat="balkon"><span class="ico">🏢</span><b>Cam Balkon</b><small>Katlanır, sürme, çerçevesiz sistemler</small></button>
+      <button class="card" data-cat="ayna"><span class="ico">🪞</span><b>Dekoratif Ayna</b><small>Duvar, boy ve ışıklı aynalar</small></button>
+      <button class="card" data-cat="masa"><span class="ico">🍽️</span><b>Masa &amp; Sehpa Camı</b><small>Temperli, pahlı, ölçüye özel</small></button>
+      <button class="card" data-cat="vitrin"><span class="ico">🚪</span><b>Mağaza Vitrini &amp; Kapı</b><small>Vitrin camı, otomatik ve sürme kapı</small></button>
+    </div>
+  </section>
+
+  <!-- ADIM 2 -->
+  <section class="step" id="step2">
+    <h2>Fotoğrafı yükleyin ve camın geleceği alanı boyayın</h2>
+    <p class="lead">Parmağınızla veya fareyle, cam ya da aynanın gelmesini istediğiniz yeri mavi fırçayla boyayın.</p>
+    <label class="upload" id="uploadBox">
+      <input type="file" id="fileInput" accept="image/*">
+      <span><b>Fotoğraf seç</b> veya buraya sürükle</span>
+    </label>
+    <div class="stage" id="stage" hidden>
+      <canvas id="paintCanvas"></canvas>
+    </div>
+    <div class="tools" id="tools" hidden>
+      <label class="range">Fırça Boyutu <output id="brushOut">30</output>
+        <input type="range" id="brushSize" min="6" max="100" value="30">
+      </label>
+      <div class="tool-btns">
+        <button class="btn ghost" id="undoBtn" disabled>↶ Geri Al</button>
+        <button class="btn ghost" id="clearBtn" disabled>Temizle</button>
+        <button class="btn ghost" id="changePhoto" type="button">Fotoğrafı değiştir</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADIM 3 -->
+  <section class="step" id="step3">
+    <h2>Özelleştirme ve ölçü</h2>
+    <p class="lead" id="catLabel"></p>
+    <div class="form">
+      <fieldset>
+        <legend>Cam Rengi</legend>
+        <div class="swatches" id="colorList"></div>
+      </fieldset>
+      <label class="field">
+        <span id="typeLabel">Profil / İşlem Tipi</span>
+        <select id="typeSelect"></select>
+      </label>
+      <div class="dims">
+        <label class="field"><span>En (cm)</span><input type="number" id="widthCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 120"></label>
+        <span class="times" aria-hidden="true">×</span>
+        <label class="field"><span>Boy (cm)</span><input type="number" id="heightCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 200"></label>
+      </div>
+      <p class="hint" id="areaHint">Ölçüleri girdiğinizde alan hesaplanır.</p>
+    </div>
+  </section>
+
+  <!-- ADIM 4 -->
+  <section class="step" id="step4">
+    <div class="loading" id="loading" hidden>
+      <div class="spinner"></div>
+      <p id="loadingText">Tasarımınız hazırlanıyor…</p>
+    </div>
+    <div class="result" id="result" hidden>
+      <h2>Tasarımınız hazır</h2>
+      <div class="compare">
+        <figure><canvas id="origCanvas"></canvas><figcaption>Orijinal fotoğraf</figcaption></figure>
+        <figure><canvas id="maskCanvas"></canvas><figcaption>Cam uygulanmış alan</figcaption></figure>
+      </div>
+      <ul class="summary" id="summary"></ul>
+      <div class="result-actions">
+        <button class="btn primary" id="quoteBtn">Teklif Al</button>
+        <button class="btn ghost" id="editBtn">Düzenle</button>
+      </div>
+      <p class="note">Bu bir ön görsel simülasyondur. Kesin fiyat için yerinde keşif yapılır.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="navbar">
+  <button class="btn ghost" id="backBtn" hidden>Geri</button>
+  <button class="btn primary" id="nextBtn" disabled>Devam</button>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="canvas-mask.js"></script>
+</body>
+</html>
