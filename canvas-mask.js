@@ -190,43 +190,59 @@
   async function generate() {
     if (busy) return;
     updateEstimate();
-    if (!S.est || !S.est.ok) return;
+    if (!S.est || !S.est.ok) { toast('Lütfen geçerli bir en ve boy girin.'); return; }
     busy = true; $('nextBtn').disabled = true;
     let t = null;
+    const svc = (typeof StudioService !== 'undefined') ? StudioService : null;   // yoksa site yine çalışır
     try {
-      const q = await StudioService.useQuota();          // günlük 3 hak kontrolü
-      if (!q.ok) return showQuotaBlock();
-
-      go(4);
+      go(4);                                              // yükleniyor ekranı hemen açılır
       $('result').hidden = true; $('loading').hidden = false;
       const msgs = ['Alan analiz ediliyor…', 'Cam yerleştiriliyor…', 'Görsel hazırlanıyor…'];
       let i = 0; $('loadingText').textContent = msgs[0];
       t = setInterval(() => { $('loadingText').textContent = msgs[++i % msgs.length]; }, 900);
 
+      let left = null;
+      if (svc) {
+        const q = await svc.useQuota();                   // günlük 3 hak kontrolü
+        if (!q.ok) { clearInterval(t); go(3); showQuotaBlock(); return; }
+        left = q.left;
+      }
+
       const wait = new Promise((r) => setTimeout(r, 2700));
       let ai = null;
-      if (StudioService.hasAiKey()) {
-        const inp = StudioService.prepareAiInputs(img, mask);
-        const prompt = StudioService.buildAiPrompt(S.cat, S.sel);
-        ai = await StudioService.generateAiPreview(inp.originalImageBase64, inp.maskImageBase64, prompt, inp.size);
-        ai.inp = inp;
+      if (svc && svc.hasAiKey()) {
+        try {
+          const inp = svc.prepareAiInputs(img, mask);
+          const prompt = svc.buildAiPrompt(S.cat, S.sel);
+          ai = await svc.generateAiPreview(inp.originalImageBase64, inp.maskImageBase64, prompt, inp.size);
+          ai.inp = inp;
+        } catch (e) { ai = { ok: false, reason: 'hazırlık hatası: ' + e.message }; }
       }
       await wait;
       clearInterval(t);
 
       showResult();                                       // akıllı önizleme HER ZAMAN çizilir (fallback)
-      $('maskCaption').textContent = 'Cam uygulanmış alan (akıllı önizleme)';
+      let cap = 'Cam uygulanmış alan (akıllı önizleme)';
       if (ai && ai.ok) {
         try {
-          await StudioService.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
-          $('maskCaption').textContent = 'AI ile giydirilmiş görsel';
-        } catch (e) { /* akıllı önizleme kalır */ }
+          await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
+          cap = 'AI ile giydirilmiş görsel';
+        } catch (e) { ai = { ok: false, reason: 'görsel işlenemedi' }; }
       }
-      toast(q.left > 0 ? 'Bugün ' + q.left + ' ücretsiz tasarım hakkınız kaldı.' : 'Bugünkü son ücretsiz tasarım hakkınızı kullandınız.');
+      if (ai && !ai.ok) {
+        console.warn('AI görseli kullanılamadı:', ai.reason);
+        if (svc.debug()) cap += ' – AI kullanılamadı: ' + ai.reason;
+      }
+      $('maskCaption').textContent = cap;
+      if (left !== null) toast(left > 0 ? 'Bugün ' + left + ' ücretsiz tasarım hakkınız kaldı.' : 'Bugünkü son ücretsiz tasarım hakkınızı kullandınız.');
+    } catch (e) {
+      console.error(e); clearInterval(t);
+      toast('Tasarım oluşturulamadı: ' + (e && e.message ? e.message : 'bilinmeyen hata'));
+      go(3);
     } finally { clearInterval(t); busy = false; updateNext(); }
   }
   function showQuotaBlock() {
-    $('quotaWa').href = StudioService.buildQuotaWaUrl(S.est);
+    $('quotaWa').href = (typeof StudioService !== 'undefined') ? StudioService.buildQuotaWaUrl(S.est) : '#';
     $('quotaBox').hidden = false;
     $('quotaBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast('Günlük ücretsiz tasarım limitinize ulaştınız.');
@@ -278,7 +294,7 @@
   async function persistOnce(lead) {
     const key = JSON.stringify([lead, S.est.text, S.est.en, S.est.boy, S.sel]);
     if (S.savedKey === key) return { ok: true, dup: true };
-    const r = await StudioService.saveOffer(lead, S.est);
+    const r = (typeof StudioService !== 'undefined') ? await StudioService.saveOffer(lead, S.est) : { ok: !!saveQuote(lead, S.est), local: true };
     if (r.ok && !r.local) S.savedKey = key;
     return r;
   }
