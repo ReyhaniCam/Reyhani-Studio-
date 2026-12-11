@@ -60,20 +60,14 @@
     <h2>Özelleştirme ve ölçü</h2>
     <p class="lead" id="catLabel"></p>
     <div class="form">
-      <fieldset>
-        <legend>Cam Rengi</legend>
-        <div class="swatches" id="colorList"></div>
-      </fieldset>
-      <label class="field">
-        <span id="typeLabel">Profil / İşlem Tipi</span>
-        <select id="typeSelect"></select>
-      </label>
+      <div id="optionGroups" class="groups"></div>
       <div class="dims">
         <label class="field"><span>En (cm)</span><input type="number" id="widthCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 120"></label>
         <span class="times" aria-hidden="true">×</span>
         <label class="field"><span>Boy (cm)</span><input type="number" id="heightCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 200"></label>
       </div>
       <p class="hint" id="areaHint">Ölçüleri girdiğinizde alan hesaplanır.</p>
+      <div class="estimate" id="estimateBox" aria-live="polite"></div>
     </div>
   </section>
 
@@ -90,8 +84,14 @@
         <figure><canvas id="maskCanvas"></canvas><figcaption>Cam uygulanmış alan</figcaption></figure>
       </div>
       <ul class="summary" id="summary"></ul>
+      <p class="estimate-big" id="estimateText"></p>
+      <div class="lead-form">
+        <label class="field"><span>Adınız Soyadınız</span><input type="text" id="custName" autocomplete="name" placeholder="örn. Ayşe Yılmaz"></label>
+        <label class="field"><span>Telefon</span><input type="tel" id="custPhone" inputmode="tel" autocomplete="tel" placeholder="05xx xxx xx xx"></label>
+      </div>
       <div class="result-actions">
-        <button class="btn primary" id="quoteBtn">Teklif Al</button>
+        <button class="btn primary" id="waBtn">WhatsApp ile Teklif İste</button>
+        <button class="btn ghost" id="saveBtn">Sisteme Kaydet</button>
         <button class="btn ghost" id="editBtn">Düzenle</button>
       </div>
       <p class="note">Bu bir ön görsel simülasyondur. Kesin fiyat için yerinde keşif yapılır.</p>
@@ -106,6 +106,7 @@
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script src="modules-data.js"></script>
 <script src="canvas-mask.js"></script>
 </body>
