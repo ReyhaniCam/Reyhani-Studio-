@@ -68,28 +68,36 @@
 
   /* ---------- Adım 3: Dinamik form ---------- */
   function buildStep3() {
-    const c = CATS[S.cat];
+    const c = CATS[S.cat], m = REYHANI_MODULES[S.cat];
     $('catLabel').textContent = 'Seçilen kategori: ' + c.ad;
-    $('typeLabel').textContent = c.tipAd;
-    $('typeSelect').innerHTML = c.tipler.map((t) => '<option>' + t + '</option>').join('');
     $('widthCm').value = c.en;
     $('heightCm').value = c.boy;
-    $('colorList').innerHTML = COLORS.map((k, i) => {
-      const [r, g, b] = k.rgb;
-      return '<button type="button" class="sw' + (i === 0 ? ' sel' : '') + '" data-id="' + k.id + '"><i style="background:rgba(' + r + ',' + g + ',' + b + ',' + Math.max(k.a + 0.3, 0.6) + ')"></i>' + k.ad + '</button>';
+    S.sel = {};
+    $('optionGroups').innerHTML = m.groups.map((g) => {
+      S.sel[g.key] = g.options[0].id;
+      return '<fieldset><legend>' + g.ad + '</legend><div class="opts" data-g="' + g.key + '">' +
+        g.options.map((o, i) => '<button type="button" class="opt' + (i === 0 ? ' sel' : '') + '" data-id="' + o.id + '">' + o.ad + '</button>').join('') +
+        '</div></fieldset>';
     }).join('');
-    S.color = COLORS[0];
-    document.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
-      S.color = COLORS.find((k) => k.id === b.dataset.id);
-      document.querySelectorAll('.sw').forEach((x) => x.classList.toggle('sel', x === b));
+    document.querySelectorAll('#optionGroups .opt').forEach((b) => b.addEventListener('click', () => {
+      S.sel[b.parentElement.dataset.g] = b.dataset.id;
+      b.parentElement.querySelectorAll('.opt').forEach((x) => x.classList.toggle('sel', x === b));
+      updateEstimate();
     }));
     areaHint();
+  }
+  function updateEstimate() {
+    if (!S.cat) return;
+    const e = S.est = calculateEstimate(S.cat, +$('widthCm').value, +$('heightCm').value, S.sel);
+    $('estimateBox').textContent = e.ok ? e.text : 'Ölçüleri girdiğinizde tahmini bütçe hesaplanır.';
+    if (e.ok && e.tint) S.color = COLORS.find((k) => k.id === e.tint) || S.color;
   }
   function areaHint() {
     const w = +$('widthCm').value, h = +$('heightCm').value;
     $('areaHint').innerHTML = w > 0 && h > 0
       ? 'Toplam alan: <b>' + (Math.round(w * h) / 10000).toFixed(2).replace('.', ',') + ' m²</b>'
       : 'Ölçüleri girdiğinizde alan hesaplanır.';
+    updateEstimate();
   }
   ['widthCm', 'heightCm'].forEach((id) => $(id).addEventListener('input', () => { areaHint(); updateNext(); }));
 
@@ -212,14 +220,32 @@
     gc.globalCompositeOperation = 'destination-in'; gc.drawImage(mask, 0, 0);
     rc.drawImage(g2, 0, 0); rc.globalAlpha = 1;
 
-    const w = +$('widthCm').value, h = +$('heightCm').value;
-    $('summary').innerHTML = [
-      ['Kategori', CATS[S.cat].ad], ['Cam rengi', S.color.ad], [CATS[S.cat].tipAd, $('typeSelect').value],
-      ['Ölçü', w + ' × ' + h + ' cm'], ['Alan', (w * h / 10000).toFixed(2).replace('.', ',') + ' m²']
-    ].map((x) => '<li><span>' + x[0] + '</span><b>' + x[1] + '</b></li>').join('');
+    updateEstimate();
+    const e = S.est;
+    const rows = [['Kategori', e.modulAd]]
+      .concat(e.etiketler.map((x) => [x.grup, x.ad]))
+      .concat([
+        ['Ölçü', e.en + ' × ' + e.boy + ' cm'],
+        ['Alan', fmtM2(e.netM2) + ' m²' + (e.minUygulandi ? ' (min. ' + fmtM2(e.faturaM2) + ' m² esas alınır)' : '')]
+      ]);
+    $('summary').innerHTML = rows.map((x) => '<li><span>' + x[0] + '</span><b>' + x[1] + '</b></li>').join('');
+    $('estimateText').textContent = e.text;
     $('loading').hidden = true; $('result').hidden = false;
   }
-  $('quoteBtn').addEventListener('click', () => toast('Teklif talebiniz alındı. Ekibimiz sizinle iletişime geçecek.'));
+  function readLead() {
+    const ad = $('custName').value.trim(), tel = normalizePhone($('custPhone').value);
+    if (ad.length < 2) { toast('Lütfen adınızı girin.'); $('custName').focus(); return null; }
+    if (!tel) { toast('Geçerli bir cep telefonu girin (05xx xxx xx xx).'); $('custPhone').focus(); return null; }
+    return { ad: ad, tel: '+' + tel };
+  }
+  $('waBtn').addEventListener('click', () => {
+    const lead = readLead(); if (!lead || !S.est || !S.est.ok) return;
+    window.open(buildWhatsAppUrl(lead, S.est), '_blank', 'noopener');
+  });
+  $('saveBtn').addEventListener('click', () => {
+    const lead = readLead(); if (!lead || !S.est || !S.est.ok) return;
+    toast(saveQuote(lead, S.est) ? 'Teklifiniz sisteme kaydedildi.' : 'Kayıt yapılamadı, tekrar deneyin.');
+  });
 
   /* ---------- Bildirim ---------- */
   let tt;
