@@ -23,59 +23,108 @@
     }
   } catch (e) {}
 
+  /* Teknik İmalat Sözlüğü (profil kalınlığı, RAL kodu, cam kalınlığı, fitil ve aksesuar detayları) */
   const AI_DESC = {
     balkon: {
       renk: {
-        seffaf: 'crystal clear transparent tempered glass panels showing the outdoor view clearly',
-        fume: 'modern smoked grey tinted tempered glass panels with subtle dark reflections',
-        bronz: 'warm bronze tinted tempered glass panels with natural reflections',
-        yesil: 'light green tinted architectural glass panels',
-        konfor: 'insulated double-glazed low-e solar control glass panels'
+        seffaf: '8mm crystal-clear monolithic tempered glass panels with subtle green edge tint and natural exterior visibility',
+        fume: '8mm smoked euro-grey tinted tempered glass panels with crisp architectural daylight reflections',
+        bronz: '8mm warm bronze tinted tempered glass panels with subtle metallic reflections',
+        yesil: '8mm light bottle-green architectural tinted tempered glass panels',
+        konfor: '24mm (4+16+4mm) insulated double-glazed Low-E solar-control glass panels with black warm-edge spacer bars'
       },
       sistem: {
-        'katlanir-beyaz': 'frameless folding glass balcony system with top and bottom white powder-coated aluminum rail tracks and vertical transparent silicone seals between glass panes',
-        'katlanir-antrasit': 'frameless folding glass balcony system with top and bottom matte anthracite grey (RAL 7016) aluminum rail tracks and slim vertical joints between glass panels',
-        'surme-antrasit': 'sliding glass balcony enclosure system with sleek anthracite grey aluminum frames and overlapping glass panels',
-        ahsap: 'folding glass balcony system with realistic oak wood-grain aluminum rail profiles'
+        'katlanir-beyaz': 'frameless folding glass balcony system with 35mm-thick top and bottom powder-coated pure white (RAL 9016) aluminum base tracks, 2mm vertical transparent polycarbonate H-profile seals between 60cm wide glass panes, and concealed stainless steel pivot hinges',
+        'katlanir-antrasit': 'frameless folding glass balcony system with 35mm-thick top and bottom matte anthracite grey (RAL 7016) powder-coated aluminum base tracks, 2mm vertical transparent polycarbonate H-profile seals between 60cm wide glass panes, and integrated water drainage channels',
+        'surme-antrasit': 'multi-track sliding glass balcony enclosure with slim 28mm matte anthracite grey (RAL 7016) aluminum sash profiles, overlapping tempered glass panels, brushed aluminum interlock stiles, and recessed bottom roller track',
+        ahsap: 'folding glass balcony system with realistic golden oak wood-grain transfer-coated aluminum top and bottom 35mm base tracks and vertical transparent polycarbonate H-gasket seals between glass panes'
       }
     },
     ayna: {
       renk: {
-        flotal: 'high-clarity silver float wall mirror reflecting the room interior accurately',
-        fume: 'modern smoked grey tinted decorative wall mirror',
-        bronz: 'warm bronze tinted luxury decorative wall mirror'
+        flotal: '4mm high-clarity silver float wall mirror (Flotal) reflecting the room interior accurately without distortion',
+        fume: '4mm smoked euro-grey tinted decorative wall mirror with deep moody reflection',
+        bronz: '4mm warm bronze tinted luxury decorative wall mirror with rich reflection'
       },
       iscilik: {
-        rodajli: 'frameless rectangular mirror with clean flat-polished edges',
-        bizoteli: 'frameless mirror with wide angled beveled edges',
-        baklava: 'luxury diamond-pattern beveled mirror tiles arranged seamlessly on the wall',
-        led: 'modern wall mirror with soft warm white indirect LED backlighting glowing onto the wall'
+        rodajli: 'frameless rectangular wall mirror with precision 45-degree machine-polished flat edges (rodaj)',
+        bizoteli: 'frameless wall mirror with wide 20mm angled perimeter bevel (bizote) catching ambient light',
+        baklava: 'bespoke diamond-pattern (baklava dilim) beveled mirror tiles with 15mm perimeter bevels, crisp 1mm V-groove joints, and symmetrical grid alignment',
+        led: 'modern floating wall mirror with recessed 3000K warm-white indirect perimeter LED backlighting casting a soft halo onto the wall'
       }
     },
     masa: {
       renk: {
-        '8-seffaf': '8mm crystal clear tempered glass tabletop resting cleanly on the table',
-        '8-fume': '8mm smoked grey tinted tempered glass tabletop',
-        '10-seffaf': 'thick 10mm clear tempered glass tabletop with polished edges',
-        '10-fume': 'thick 10mm smoked bronze tempered glass tabletop'
+        '8-seffaf': '8mm ultra-clear tempered glass tabletop resting cleanly on the table with visible polished edge',
+        '8-fume': '8mm smoked grey-bronze tinted tempered glass tabletop',
+        '10-seffaf': 'heavy-duty 10mm thick clear tempered glass tabletop with crisp polished glass edge',
+        '10-fume': 'heavy-duty 10mm thick smoked bronze tempered glass tabletop with polished edge'
       },
       islem: {
-        rodaj: 'with straight machine-polished edges',
-        radus: 'with smoothly rounded corners and beveled edges'
+        rodaj: 'with precision straight machine-polished flat edges (düz rodaj) and clean 90-degree corners',
+        radus: 'with smoothly rounded R20 radius corners and 10mm beveled edges (bizote)'
       }
     },
     vitrin: {
       tip: {
-        temperli10: '10mm frameless tempered glass shopfront window with slim stainless steel floor and ceiling channels',
-        lamine: 'heavy-duty laminated safety glass commercial storefront facade',
-        kapi: 'frameless tempered glass commercial entrance door with brushed stainless steel patch fittings and long pull handle'
+        temperli10: '10mm monolithic tempered glass shopfront facade mounted in 40mm slim anodized aluminum U-channels at floor and ceiling with 3mm clear structural silicone vertical butt joints',
+        lamine: '10.76mm (5+5mm PVB) laminated safety glass commercial storefront facade with heavy-duty matte anthracite (RAL 7016) aluminum perimeter framing',
+        kapi: '10mm frameless tempered glass commercial entrance door with brushed 304 stainless steel top and bottom patch fittings, hydraulic floor closer, and 120cm vertical tubular stainless steel pull handle'
       },
       renk: {
-        seffaf: 'ultra-clear transparent glass',
-        fume: 'dark smoked tinted architectural glass'
+        seffaf: 'ultra-clear high-transparency low-iron architectural glass',
+        fume: 'dark smoked reflective architectural storefront glass'
       }
     }
   };
+
+  /* Kategori ve seçime göre GitHub Pages üzerindeki referans montaj fotoğrafı eşlemesi */
+  const REF_MAP = {
+    balkon: (sel) => (sel && sel.sistem === 'surme-antrasit') ? 'refs/balkon-surme.jpg' : 'refs/balkon-katlanir.jpg',
+    vitrin: () => 'refs/vitrin-aluminyum.jpg',
+    ayna: () => 'refs/ayna-dekoratif.jpg',
+    masa: () => 'refs/masa-cami.jpg'
+  };
+
+  let lastContext = { catId: null, sel: {} };
+  const refCache = {};
+
+  async function loadReferenceBase64(catId, sel) {
+    const resolver = REF_MAP[catId];
+    if (!resolver) return null;
+    const path = resolver(sel);
+    if (!path) return null;
+    if (Object.prototype.hasOwnProperty.call(refCache, path)) return refCache[path];
+
+    try {
+      const res = await fetch(path, { cache: 'force-cache' });
+      if (!res.ok) { refCache[path] = null; return null; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+
+      const dataUrl = await new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          URL.revokeObjectURL(url);
+          /* flux-2-dev input_image_2 sınırı: max 512x512 */
+          const scale = Math.min(1, 512 / Math.max(im.naturalWidth, im.naturalHeight));
+          const w = Math.max(1, Math.round(im.naturalWidth * scale));
+          const h = Math.max(1, Math.round(im.naturalHeight * scale));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(im, 0, 0, w, h);
+          resolve(c.toDataURL('image/jpeg', 0.88));
+        };
+        im.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+        im.src = url;
+      });
+
+      refCache[path] = dataUrl;
+      return dataUrl;
+    } catch (e) {
+      return null;
+    }
+  }
 
   window.StudioService = {
     hasAiKey: () => AYARLAR.AI_KOPRU_URL.startsWith('https://'),
@@ -89,14 +138,16 @@
     },
 
     buildAiPrompt: (catId, sel) => {
+      lastContext = { catId: catId || null, sel: sel || {} };
       const d = AI_DESC[catId] || {}, s = sel || {};
-      return Object.keys(d).map(k => d[k][s[k]] || '').filter(Boolean).join(', ');
+      return Object.keys(d).map(k => (d[k] && d[k][s[k]]) || '').filter(Boolean).join(', ');
     },
 
     prepareAiInputs: (img, mask) => {
-      const scale = Math.min(1, 1024 / mask.width);
-      const w = Math.round(mask.width * scale);
-      const h = Math.round(mask.height * scale);
+      /* flux-2-dev tüm input görselleri <= 512x512 ister */
+      const inScale = Math.min(1, 512 / Math.max(mask.width, mask.height));
+      const w = Math.max(16, Math.round(mask.width * inScale));
+      const h = Math.max(16, Math.round(mask.height * inScale));
 
       const c1 = document.createElement('canvas'); c1.width = w; c1.height = h;
       c1.getContext('2d').drawImage(img, 0, 0, w, h);
@@ -113,15 +164,34 @@
       }
       ctx2.putImageData(out, 0, 0);
 
-      return { originalImageBase64: c1.toDataURL('image/jpeg', 0.9), maskImageBase64: c2.toDataURL('image/png'), size: { w, h } };
+      /* Çıktı boyutu orijinal en-boy oranında, 16'nın katı (256..1024 aralığı) */
+      const outScale = Math.min(1, 1024 / Math.max(mask.width, mask.height));
+      const outW = Math.max(256, Math.min(1024, Math.round((mask.width * outScale) / 16) * 16));
+      const outH = Math.max(256, Math.min(1024, Math.round((mask.height * outScale) / 16) * 16));
+
+      return {
+        originalImageBase64: c1.toDataURL('image/jpeg', 0.9),
+        maskImageBase64: c2.toDataURL('image/png'),
+        size: { w: outW, h: outH }
+      };
     },
 
-    generateAiPreview: async (imageBase64, maskImageBase64, prompt) => {
+    generateAiPreview: async (imageBase64, maskImageBase64, prompt, size) => {
       try {
+        const refImageBase64 = await loadReferenceBase64(lastContext.catId, lastContext.sel);
+        const payload = {
+          prompt,
+          imageBase64,
+          maskImageBase64,
+          refImageBase64: refImageBase64 || null,
+          width: size && size.w ? size.w : 1024,
+          height: size && size.h ? size.h : 768
+        };
+
         const r = await fetch(AYARLAR.AI_KOPRU_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, imageBase64, maskImageBase64 })
+          body: JSON.stringify(payload)
         });
         const text = await r.text();
         try {
