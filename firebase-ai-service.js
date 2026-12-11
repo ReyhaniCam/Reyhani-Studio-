@@ -25,20 +25,55 @@
 
   const AI_DESC = {
     balkon: {
-      renk: { seffaf: 'clear transparent glass', fume: 'smoked grey tinted glass', bronz: 'bronze tinted glass', yesil: 'green tinted glass', konfor: 'low-e insulated double glazing' },
-      sistem: { 'katlanir-beyaz': 'folding glass balcony with white aluminum profiles', 'katlanir-antrasit': 'folding glass balcony with anthracite grey profiles', 'surme-antrasit': 'sliding glass balcony with anthracite frames', ahsap: 'glass balcony with wood-grain aluminum profiles' }
+      renk: {
+        seffaf: 'crystal clear transparent tempered glass panels showing the outdoor view clearly',
+        fume: 'modern smoked grey tinted tempered glass panels with subtle dark reflections',
+        bronz: 'warm bronze tinted tempered glass panels with natural reflections',
+        yesil: 'light green tinted architectural glass panels',
+        konfor: 'insulated double-glazed low-e solar control glass panels'
+      },
+      sistem: {
+        'katlanir-beyaz': 'frameless folding glass balcony system with top and bottom white powder-coated aluminum rail tracks and vertical transparent silicone seals between glass panes',
+        'katlanir-antrasit': 'frameless folding glass balcony system with top and bottom matte anthracite grey (RAL 7016) aluminum rail tracks and slim vertical joints between glass panels',
+        'surme-antrasit': 'sliding glass balcony enclosure system with sleek anthracite grey aluminum frames and overlapping glass panels',
+        ahsap: 'folding glass balcony system with realistic oak wood-grain aluminum rail profiles'
+      }
     },
     ayna: {
-      renk: { flotal: 'clear float mirror', fume: 'smoked grey mirror', bronz: 'bronze tinted mirror' },
-      iscilik: { rodajli: 'polished flat edge', bizoteli: 'beveled edge', baklava: 'diamond-cut beveled pattern', led: 'warm backlit LED illumination' }
+      renk: {
+        flotal: 'high-clarity silver float wall mirror reflecting the room interior accurately',
+        fume: 'modern smoked grey tinted decorative wall mirror',
+        bronz: 'warm bronze tinted luxury decorative wall mirror'
+      },
+      iscilik: {
+        rodajli: 'frameless rectangular mirror with clean flat-polished edges',
+        bizoteli: 'frameless mirror with wide angled beveled edges',
+        baklava: 'luxury diamond-pattern beveled mirror tiles arranged seamlessly on the wall',
+        led: 'modern wall mirror with soft warm white indirect LED backlighting glowing onto the wall'
+      }
     },
     masa: {
-      renk: { '8-seffaf': '8mm clear tempered glass', '8-fume': '8mm smoked bronze tempered glass', '10-seffaf': '10mm clear tempered glass', '10-fume': '10mm smoked bronze tempered glass' },
-      islem: { rodaj: 'polished flat edges', radus: 'rounded corners with beveled edges' }
+      renk: {
+        '8-seffaf': '8mm crystal clear tempered glass tabletop resting cleanly on the table',
+        '8-fume': '8mm smoked grey tinted tempered glass tabletop',
+        '10-seffaf': 'thick 10mm clear tempered glass tabletop with polished edges',
+        '10-fume': 'thick 10mm smoked bronze tempered glass tabletop'
+      },
+      islem: {
+        rodaj: 'with straight machine-polished edges',
+        radus: 'with smoothly rounded corners and beveled edges'
+      }
     },
     vitrin: {
-      tip: { temperli10: '10mm tempered glass storefront window', lamine: '5+5mm laminated safety glass storefront', kapi: 'tempered glass door with stainless steel hardware' },
-      renk: { seffaf: 'clear transparent', fume: 'smoked reflective tinted' }
+      tip: {
+        temperli10: '10mm frameless tempered glass shopfront window with slim stainless steel floor and ceiling channels',
+        lamine: 'heavy-duty laminated safety glass commercial storefront facade',
+        kapi: 'frameless tempered glass commercial entrance door with brushed stainless steel patch fittings and long pull handle'
+      },
+      renk: {
+        seffaf: 'ultra-clear transparent glass',
+        fume: 'dark smoked tinted architectural glass'
+      }
     }
   };
 
@@ -46,10 +81,7 @@
     hasAiKey: () => AYARLAR.AI_KOPRU_URL.startsWith('https://'),
     debug: () => true,
 
-    /* Test süreci için limit kaldırıldı */
-    useQuota: async () => {
-      return { ok: true, left: 999 };
-    },
+    useQuota: async () => ({ ok: true, left: 999 }),
 
     buildQuotaWaUrl: (est) => {
       const metin = 'Merhaba Reyhani Cam, günlük tasarım limitime ulaştım. ' + (est && est.ok ? (est.modulAd + ' (' + est.en + 'x' + est.boy + ' cm) için ') : '') + 'teklif almak istiyorum.';
@@ -58,12 +90,11 @@
 
     buildAiPrompt: (catId, sel) => {
       const d = AI_DESC[catId] || {}, s = sel || {};
-      const vals = Object.keys(d).map(k => d[k][s[k]] || '').filter(Boolean).join(', ');
-      return 'Keep existing walls, room, and lighting unchanged. Inside the white masked area only, realistically install ' + vals + ', natural reflections, photorealistic architectural photo. First image is original, second is black-and-white mask (WHITE = edit area, BLACK = keep untouched).';
+      return Object.keys(d).map(k => d[k][s[k]] || '').filter(Boolean).join(', ');
     },
 
     prepareAiInputs: (img, mask) => {
-      const scale = Math.min(1, 768 / mask.width);
+      const scale = Math.min(1, 1024 / mask.width);
       const w = Math.round(mask.width * scale);
       const h = Math.round(mask.height * scale);
 
@@ -82,7 +113,7 @@
       }
       ctx2.putImageData(out, 0, 0);
 
-      return { originalImageBase64: c1.toDataURL('image/jpeg', 0.8), maskImageBase64: c2.toDataURL('image/png'), size: { w, h } };
+      return { originalImageBase64: c1.toDataURL('image/jpeg', 0.9), maskImageBase64: c2.toDataURL('image/png'), size: { w, h } };
     },
 
     generateAiPreview: async (imageBase64, maskImageBase64, prompt) => {
@@ -96,19 +127,39 @@
         try {
           return JSON.parse(text);
         } catch (e) {
-          return { ok: false, reason: 'Sunucu yaniti gecersiz (' + r.status + '): ' + text.slice(0, 80) };
+          return { ok: false, reason: 'Sunucu yaniti gecersiz (' + r.status + ')' };
         }
       } catch (err) {
-        return { ok: false, reason: 'Baglanti engellendi (DNS/Ag): ' + err.message };
+        return { ok: false, reason: 'Baglanti hatasi: ' + err.message };
       }
     },
 
+    /* Sadece boyanan maske alanına AI sonucunu yerleştirir, geri kalan fotoğrafı %100 orijinal tutar */
     renderAiResult: (dataUrl, inp, origImg, mask, targetCanvas) => new Promise((resolve, reject) => {
       const im = new Image();
       im.onload = () => {
+        const w = targetCanvas.width;
+        const h = targetCanvas.height;
+
+        const aiLayer = document.createElement('canvas');
+        aiLayer.width = w; aiLayer.height = h;
+        const aiCtx = aiLayer.getContext('2d');
+        aiCtx.drawImage(im, 0, 0, w, h);
+
+        /* Yumuşak kenarlı maske uygula */
+        const softMask = document.createElement('canvas');
+        softMask.width = w; softMask.height = h;
+        const mCtx = softMask.getContext('2d');
+        mCtx.filter = 'blur(4px)';
+        mCtx.drawImage(mask, 0, 0, w, h);
+
+        aiCtx.globalCompositeOperation = 'destination-in';
+        aiCtx.drawImage(softMask, 0, 0, w, h);
+
         const ctx = targetCanvas.getContext('2d');
-        ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
-        ctx.drawImage(im, 0, 0, targetCanvas.width, targetCanvas.height);
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(origImg, 0, 0, w, h);
+        ctx.drawImage(aiLayer, 0, 0, w, h);
         resolve();
       };
       im.onerror = reject;
