@@ -469,6 +469,7 @@
       polyPoints = [];
       $('polyFinishBtn').hidden = true;
       document.querySelectorAll('.tool-modes .mode-btn').forEach((x) => x.classList.toggle('sel', x === b));
+      if (S.tool === 'poly') toast('Balkonun 4 köşesine sırayla tıklayın, sonra "Çokgeni Doldur"a basın.');
       render();
     });
   });
@@ -620,7 +621,7 @@
     updateCoverage();
     updateNext();
   };
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => view.addEventListener(ev, stop));
+  ['pointerup', 'pointercancel'].forEach((ev) => view.addEventListener(ev, stop));
   view.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
   $('brushSize').addEventListener('input', (e) => { S.brush = +e.target.value; $('brushOut').textContent = S.brush; });
@@ -710,10 +711,32 @@
 
     const span = Math.max(1, xR - xL);
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    /* Köşe ve açılı balkonlar için sütun bazlı yumuşatılmış üst/alt profil eğrisi */
+    function smoothCol(arr, fallback) {
+      const out = new Float32Array(w);
+      const rad = Math.max(4, Math.round(bw * 0.03));
+      for (let x = minX; x <= maxX; x++) {
+        let s = 0, c = 0;
+        for (let k = Math.max(minX, x - rad); k <= Math.min(maxX, x + rad); k++) {
+          if (arr[k] !== -1) { s += arr[k]; c++; }
+        }
+        out[x] = c ? s / c : fallback;
+      }
+      return out;
+    }
+    const sTop = smoothCol(colTop, minY);
+    const sBot = smoothCol(colBot, maxY);
+
     return {
       minX, minY, maxX, maxY, w: bw, h: bh,
-      topY: (x) => clamp(yTopL + (yTopR - yTopL) * ((x - xL) / span), minY, maxY),
-      botY: (x) => clamp(yBotL + (yBotR - yBotL) * ((x - xL) / span), minY, maxY)
+      topY: (x) => {
+        const xi = Math.max(minX, Math.min(maxX, Math.round(x)));
+        return sTop[xi] || clamp(yTopL + (yTopR - yTopL) * ((x - xL) / span), minY, maxY);
+      },
+      botY: (x) => {
+        const xi = Math.max(minX, Math.min(maxX, Math.round(x)));
+        return sBot[xi] || clamp(yBotL + (yBotR - yBotL) * ((x - xL) / span), minY, maxY);
+      }
     };
   }
 
@@ -724,19 +747,24 @@
   }
 
   function drawRail(ctx, b, isTop, thickness, st) {
-    const x0 = b.minX - 4, x1 = b.maxX + 4;
-    const y0 = isTop ? b.topY(x0) : b.botY(x0) - thickness;
-    const y1 = isTop ? b.topY(x1) : b.botY(x1) - thickness;
-
+    const step = Math.max(4, Math.round(b.w / 48));
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.lineTo(x1, y1 + thickness);
-    ctx.lineTo(x0, y0 + thickness);
+    for (let x = b.minX; x <= b.maxX; x += step) {
+      const y = isTop ? b.topY(x) : b.botY(x) - thickness;
+      if (x === b.minX) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    const yEndTop = isTop ? b.topY(b.maxX) : b.botY(b.maxX) - thickness;
+    ctx.lineTo(b.maxX, yEndTop);
+    for (let x = b.maxX; x >= b.minX; x -= step) {
+      const y = (isTop ? b.topY(x) : b.botY(x) - thickness) + thickness;
+      ctx.lineTo(x, y);
+    }
+    const yStartBot = (isTop ? b.topY(b.minX) : b.botY(b.minX) - thickness) + thickness;
+    ctx.lineTo(b.minX, yStartBot);
     ctx.closePath();
 
-    const grad = ctx.createLinearGradient(0, Math.min(y0, y1), 0, Math.max(y0, y1) + thickness);
+    const grad = ctx.createLinearGradient(0, b.minY, 0, b.maxY);
     grad.addColorStop(0, st.hi);
     grad.addColorStop(0.35, st.fill);
     grad.addColorStop(1, st.sh);
@@ -1000,7 +1028,7 @@
       if (svc && svc.hasAiKey()) {
         try {
           const inp = svc.prepareAiInputs(img, mask);
-          const prompt = svc.buildAiPrompt(S.cat, S.sel, S.selectedCatalog);
+          const prompt = svc.buildAiPrompt(S.cat, S.sel, S.selectedCatalog, { en: +$('widthCm').value, boy: +$('heightCm').value });
           ai = await svc.generateAiPreview(inp.originalImageBase64, inp.maskImageBase64, prompt, inp.size);
           ai.inp = inp;
         } catch (e) { ai = { ok: false, reason: 'hazırlık hatası: ' + e.message }; }
@@ -1018,8 +1046,12 @@
           badgeTxt = 'AI FLUX-2-DEV Render' + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
         } catch (e) { ai = { ok: false, reason: 'görsel işlenemedi' }; }
       }
+      $('renderBadge').classList.remove('warn');
       if (ai && !ai.ok) {
         console.warn('AI kullanılamadı, teknik render gösterildi:', ai.reason);
+        badgeTxt = 'Teknik Önizleme (AI Yanıt Vermedi: ' + (ai.reason || 'Bilinmeyen hata') + ')';
+        $('renderBadge').classList.add('warn');
+        toast('AI kullanılamadı (' + (ai.reason || 'sunucu hatası') + '), teknik önizleme gösterildi.');
       }
       $('maskCaption').textContent = cap;
       $('renderBadge').textContent = badgeTxt;

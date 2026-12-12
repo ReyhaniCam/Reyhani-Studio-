@@ -357,12 +357,17 @@
 
     fileToResizedDataUrl,
 
-    buildAiPrompt: (catId, sel, catalogItem) => {
+    buildAiPrompt: (catId, sel, catalogItem, dims) => {
       lastContext = { catId: catId || null, sel: sel || {}, catalogItem: catalogItem || null };
       const d = AI_DESC[catId] || {}, s = sel || {};
       const baseParts = Object.keys(d).map(k => (d[k] && d[k][s[k]]) || '').filter(Boolean);
+      if (catId === 'balkon' && dims && dims.en) {
+        const isSurme = s.sistem === 'surme-antrasit';
+        const panels = Math.max(2, Math.min(12, Math.round(dims.en / (isSurme ? 85 : 60))));
+        baseParts.push('divided evenly into ' + panels + ' vertical glass panels spanning full width of the opening');
+      }
       if (catalogItem && catalogItem.promptDesc) {
-        baseParts.push('Workmanship & profile style matching catalog model: ' + catalogItem.promptDesc);
+        baseParts.push('matching aluminum profile color and glass finish of: ' + catalogItem.promptDesc);
       }
       return baseParts.join(', ');
     },
@@ -453,7 +458,7 @@
         const softMask = document.createElement('canvas');
         softMask.width = w; softMask.height = h;
         const mCtx = softMask.getContext('2d');
-        mCtx.filter = 'blur(4px)';
+        mCtx.filter = 'blur(2px)';
         mCtx.drawImage(mask, 0, 0, w, h);
 
         aiCtx.globalCompositeOperation = 'destination-in';
