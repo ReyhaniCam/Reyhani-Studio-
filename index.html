@@ -218,11 +218,11 @@
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="side">Yan</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="top">Üst</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="auto">↻ Döndür</button>
-            <select id="threePhotoMode" class="cad-select" aria-label="Fotoğraf 3B Modu">
-              <option value="3d-plane">🧊 3B Sahne İçi Fotoğraf</option>
-              <option value="flat-bg">📷 Sabit Fotoğraf Arka Plan</option>
-              <option value="none">Sadece 3B Sahne</option>
-            </select>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="fit" title="Modeli ekrana sığdır">⤢ Sığdır</button>
+<span class="three-sep" aria-hidden="true"></span>
+            <button type="button" class="mode-btn sm view-mode-btn sel" data-mode="match" title="3B modeli fotoğraftaki balkona otomatik oturt">📍 Fotoğrafa Oturt</button>
+            <button type="button" class="mode-btn sm view-mode-btn" data-mode="free" title="Modeli 360° kendin döndür">🔄 Serbest 3B</button>
+            <button type="button" class="mode-btn sm view-mode-btn" data-mode="none" title="Fotoğraf olmadan sadece model">⬜ Sadece Model</button>
             <button type="button" class="btn primary sm" id="bake3dBtn" title="3B modeli fotoğrafın üzerine sabitle">📸 3B'yi Fotoğrafa Sabitle</button>
           </div>
         </div>
@@ -290,8 +290,12 @@
           <div class="cad-ctrl"><input type="range" id="cadScale3d" min="0.4" max="2.0" step="0.05" value="1"></div>
         </div>
         <div class="cad-field">
-          <div class="cad-lbl"><span>Fotoğraf 3B Derinlik</span><output id="cadPhotoDepthOut">35%</output></div>
-          <div class="cad-ctrl"><input type="range" id="cadPhotoDepth" min="0" max="1" step="0.05" value="0.35"></div>
+          <div class="cad-lbl"><span>Kamera Lens Açısı (Oturtma)</span><output id="cadFovOut">Oto</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadFov" min="0" max="85" step="1" value="0"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Fotoğraf 3B Derinlik</span><output id="cadPhotoDepthOut">15%</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadPhotoDepth" min="0" max="1" step="0.05" value="0.15"></div>
         </div>
       </div>
       <div class="cad-l-row" id="cadLWidths" hidden>
@@ -411,10 +415,15 @@
             <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="side">Yan</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="top">Üst</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="auto">↻ Otomatik Döndür</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="fit" title="Modeli ekrana sığdır">⤢ Sığdır</button>
+            <span class="three-sep" aria-hidden="true"></span>
+            <button type="button" class="mode-btn sm view-mode-btn sel" data-mode="match">📍 Fotoğrafa Oturt</button>
+            <button type="button" class="mode-btn sm view-mode-btn" data-mode="free">🔄 Serbest 3B</button>
           </div>
           <label class="cad-chk">Kanat Açılma: <input type="range" id="threeFold4" min="0" max="100" step="5" value="0" style="width:110px"></label>
         </div>
         <div class="three-viewport three-viewport-lg">
+          <img class="three-bg-img" alt="" hidden>
           <canvas id="threeCanvas4"></canvas>
           <div class="three-dim-overlay" id="threeDimOverlay4"></div>
           <div class="three-hint">Müşterinizle 3B modeli 360° döndürüp kanat açılmasını test edebilirsiniz</div>

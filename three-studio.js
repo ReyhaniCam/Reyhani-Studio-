@@ -2,6 +2,90 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
 
+
+  /* ===== Fotoğrafa Oturtma Matematiği =====
+     Fotoğraftaki 4 köşe (tl,tr,br,bl, piksel) ile modeldeki gerçek dikdörtgenin
+     (metre) eşleşmesinden kamera konumu, yönü ve lens açısı hesaplanır. */
+  const v3 = {
+    dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    scale: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    norm(a) { const l = v3.len(a) || 1; return v3.scale(a, 1 / l); }
+  };
+
+  function solveHomography(src, dst) {
+    const A = [];
+    for (let i = 0; i < 4; i++) {
+      const x = src[i][0], y = src[i][1], u = dst[i][0], v = dst[i][1];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+    }
+    const n = 8;
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      if (Math.abs(A[p][c]) < 1e-12) return null;
+      const tmp = A[c]; A[c] = A[p]; A[p] = tmp;
+      for (let r = 0; r < n; r++) {
+        if (r === c) continue;
+        const k = A[r][c] / A[c][c];
+        for (let j = c; j <= n; j++) A[r][j] -= k * A[c][j];
+      }
+    }
+    const h = A.map((row, i) => row[8] / row[i]);
+    h.push(1);
+    return h;
+  }
+
+  /* rect: {x0,x1,y0,y1,z} model dikdörtgeni (metre). pts: [tl,tr,br,bl] piksel. w,h: fotoğraf boyutu.
+     fovDeg > 0 ise lens elle verilir, değilse köşelerden tahmin edilir (olmazsa 50°). */
+  function poseFromQuad(rect, pts, w, h, fovDeg) {
+    if (!rect || !pts || pts.length !== 4 || !(w > 0) || !(h > 0)) return null;
+    const src = [[rect.x0, rect.y1], [rect.x1, rect.y1], [rect.x1, rect.y0], [rect.x0, rect.y0]];
+    const dst = pts.map((p) => [p.x, p.y]);
+    const H = solveHomography(src, dst);
+    if (!H || H.some((x) => !isFinite(x))) return null;
+    const cx = w / 2, cy = h / 2;
+    const c1 = [H[0], H[3], H[6]], c2 = [H[1], H[4], H[7]], c3 = [H[2], H[5], H[8]];
+
+    let f = 0, auto = false;
+    if (fovDeg > 0) f = (h / 2) / Math.tan((fovDeg * Math.PI) / 360);
+    else {
+      const p1x = c1[0] - cx * c1[2], p1y = c1[1] - cy * c1[2];
+      const p2x = c2[0] - cx * c2[2], p2y = c2[1] - cy * c2[2];
+      const den = c1[2] * c2[2];
+      const f2 = Math.abs(den) > 1e-9 ? -(p1x * p2x + p1y * p2y) / den : -1;
+      if (f2 > 0) {
+        const fv = Math.sqrt(f2);
+        const fd = (2 * Math.atan(h / (2 * fv)) * 180) / Math.PI;
+        if (fd >= 30 && fd <= 80) { f = fv; auto = true; }
+      }
+      if (!f) f = (h / 2) / Math.tan((25 * Math.PI) / 180);
+    }
+
+    const kinv = (c) => [(c[0] - cx * c[2]) / f, (c[1] - cy * c[2]) / f, c[2]];
+    const g1 = kinv(c1), g2 = kinv(c2), g3 = kinv(c3);
+    const lam = 2 / (v3.len(g1) + v3.len(g2));
+    let r1 = v3.scale(g1, lam), r2 = v3.scale(g2, lam), t = v3.scale(g3, lam);
+    if (t[2] < 0) { r1 = v3.scale(r1, -1); r2 = v3.scale(r2, -1); t = v3.scale(t, -1); }
+    r1 = v3.norm(r1);
+    r2 = v3.norm(v3.sub(r2, v3.scale(r1, v3.dot(r2, r1))));
+    const r3 = v3.cross(r1, r2);
+
+    const tm = v3.sub(t, v3.scale(r3, rect.z || 0));      // model orijinine göre
+    const pos = [-v3.dot(r1, tm), -v3.dot(r2, tm), -v3.dot(r3, tm)];
+    return {
+      pos,
+      x: [r1[0], r2[0], r3[0]],
+      y: [-r1[1], -r2[1], -r3[1]],
+      z: [-r1[2], -r2[2], -r3[2]],
+      fov: (2 * Math.atan(h / (2 * f)) * 180) / Math.PI,
+      auto
+    };
+  }
+
   function createViewport(canvasId, overlayId) {
     const canvas = $(canvasId);
     const overlay = $(overlayId);
@@ -58,6 +142,16 @@
     let photoDepth = 0.35;
     let lastDimAnchors = [];
     let showDims = true;
+    let backdropMesh = null;      // fotoğraf düzlemi (modele göre yerleştirilir)
+    let fittedRadius = 0;         // kamera en son bu model yarıçapına göre ayarlandı
+    let fitKey = '';              // kategori + topoloji değişince kamerayı yeniden sığdır
+    let pendingFit = null;        // gizli sekmede istenen sığdırma, görünür olunca yapılır
+    let matchMode = false;        // 'Fotoğrafa Oturt' modu seçili mi
+    let matchActive = false;      // köşe + model var, kamera fotoğrafa kilitli
+    let matchQuad = null;         // { pts, w, h, fov }
+    let matchInfo = null;         // son hesaplanan lens vb.
+    let lastRect = null;          // modelin ön yüzü (köşelerle eşleşecek dikdörtgen)
+    let camAnim = null;           // yumuşak kamera geçişi
 
     function disposeGroup(grp) {
       while (grp.children.length) {
@@ -113,7 +207,7 @@
 
       if (photoMode === 'flat-bg') {
         if (bgImg) {
-          bgImg.src = currentPhotoImg.src;
+          if (bgImg.src !== currentPhotoImg.src) bgImg.src = currentPhotoImg.src;
           bgImg.hidden = false;
         }
         grid.visible = false;
@@ -129,46 +223,56 @@
       const iw = currentPhotoImg.naturalWidth || 960;
       const ih = currentPhotoImg.naturalHeight || 640;
       const aspect = iw / Math.max(1, ih);
-      const planeH = 4.2;
-      const planeW = planeH * aspect;
 
       const texCanvas = document.createElement('canvas');
       texCanvas.width = Math.min(1024, iw);
       texCanvas.height = Math.round(texCanvas.width / aspect);
-      const tctx = texCanvas.getContext('2d');
-      tctx.drawImage(currentPhotoImg, 0, 0, texCanvas.width, texCanvas.height);
+      texCanvas.getContext('2d').drawImage(currentPhotoImg, 0, 0, texCanvas.width, texCanvas.height);
 
-      /* Parlaklık tabanlı 3B derinlik haritası (aydınlık alanlar önde, karanlık boşluklar derin) */
+      /* Çok yumuşatılmış derinlik haritası: keskin parlaklık farkları kırışıklık yapmasın */
       const depthCanvas = document.createElement('canvas');
-      depthCanvas.width = 160;
-      depthCanvas.height = Math.max(80, Math.round(160 / aspect));
+      depthCanvas.width = 96;
+      depthCanvas.height = Math.max(48, Math.round(96 / aspect));
       const dctx = depthCanvas.getContext('2d');
+      dctx.filter = 'grayscale(1) blur(4px)';
       dctx.drawImage(currentPhotoImg, 0, 0, depthCanvas.width, depthCanvas.height);
-      const imgData = dctx.getImageData(0, 0, depthCanvas.width, depthCanvas.height);
-      const d = imgData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
-        d[i] = d[i + 1] = d[i + 2] = lum;
-      }
-      dctx.putImageData(imgData, 0, 0);
 
       const colorTex = new THREE.CanvasTexture(texCanvas);
       const dispTex = new THREE.CanvasTexture(depthCanvas);
 
-      const geo = new THREE.PlaneGeometry(planeW, planeH, 64, 48);
+      /* Birim yükseklikte düzlem; gerçek boyut placeBackdrop() ile modele göre verilir */
+      const geo = new THREE.PlaneGeometry(aspect, 1, 48, 32);
+      /* Işıktan bağımsız gerçek fotoğraf rengi (emissive) + kabartma desteği */
       const mat = new THREE.MeshStandardMaterial({
-        map: colorTex,
+        color: 0x000000,
+        emissive: 0xffffff,
+        emissiveMap: colorTex,
+        roughness: 1,
+        metalness: 0,
         displacementMap: dispTex,
-        displacementScale: photoDepth,
-        roughness: 0.88,
-        metalness: 0.04,
+        displacementScale: photoDepth * 0.12,
+        displacementBias: -photoDepth * 0.06,
         side: THREE.DoubleSide
       });
 
-      const backdrop = new THREE.Mesh(geo, mat);
-      backdrop.position.set(0, planeH / 2 - 0.15, -1.1);
-      backdrop.receiveShadow = true;
-      photoGroup.add(backdrop);
+      backdropMesh = new THREE.Mesh(geo, mat);
+      photoGroup.add(backdropMesh);
+      placeBackdrop();
+    }
+
+    /* Fotoğraf düzlemini modelin hemen arkasına, modelden büyük ve ortalı yerleştirir */
+    function placeBackdrop() {
+      if (!backdropMesh || photoMode !== '3d-plane') return;
+      modelGroup.updateMatrixWorld(true);
+      const mb = new THREE.Box3().setFromObject(modelGroup);
+      const has = !mb.isEmpty();
+      const h = Math.max(3.2, (has ? mb.max.y : 2.2) * 1.55);
+      backdropMesh.scale.set(h, h, h);
+      backdropMesh.position.set(
+        has ? (mb.min.x + mb.max.x) / 2 : 0,
+        h * 0.38,
+        (has ? mb.min.z : 0) - 0.4
+      );
     }
 
     /* 1. CAM BALKON SEGMENTİ */
@@ -452,6 +556,7 @@
     function rebuild(cfg) {
       disposeGroup(modelGroup);
       lastDimAnchors = [];
+      lastRect = null;
       showDims = cfg.showDims !== false;
 
       const enM = Math.max(0.4, (cfg.enCm || 300) / 100);
@@ -468,6 +573,7 @@
       if (cat === 'vitrin') {
         const res = buildVitrin(enM, boyM, cfg);
         modelGroup.add(res.grp);
+        lastRect = { x0: -enM / 2, x1: enM / 2, y0: 0, y1: boyM, z: 0 };
         targetY = res.targetY;
         lastDimAnchors = [
           { a: new THREE.Vector3(-enM / 2, boyM + 0.18, 0.08), b: new THREE.Vector3(enM / 2, boyM + 0.18, 0.08), text: 'Vitrin En: ' + Math.round(enM * 100) + ' cm' },
@@ -476,6 +582,7 @@
       } else if (cat === 'ayna') {
         const res = buildAyna(enM, boyM, cfg);
         modelGroup.add(res.grp);
+        lastRect = { x0: -enM / 2, x1: enM / 2, y0: 0.2, y1: boyM + 0.2, z: 0 };
         targetY = res.targetY;
         lastDimAnchors = [
           { a: new THREE.Vector3(-enM / 2, boyM + 0.34, 0.08), b: new THREE.Vector3(enM / 2, boyM + 0.34, 0.08), text: 'Ayna En: ' + Math.round(enM * 100) + ' cm' },
@@ -505,6 +612,7 @@
           segR.rotation.y = -Math.PI / 2;
           segR.position.set(-rM * 0.25 + lM / 2, 0, -rM / 2);
           modelGroup.add(segR);
+          lastRect = { x0: -rM * 0.25 - lM / 2, x1: -rM * 0.25 + lM / 2, y0: 0, y1: boyM, z: 0 };
 
           lastDimAnchors = [
             { a: new THREE.Vector3(-rM * 0.25 - lM / 2, boyM + 0.22, 0.08), b: new THREE.Vector3(-rM * 0.25 + lM / 2, boyM + 0.22, 0.08), text: 'Sol: ' + Math.round(lM * 100) + ' cm (' + p0 + ' Kanat)' },
@@ -530,6 +638,7 @@
           segR.rotation.y = -Math.PI / 2;
           segR.position.set(frontM / 2, 0, 0);
           modelGroup.add(segR);
+          lastRect = { x0: -frontM / 2, x1: frontM / 2, y0: 0, y1: boyM, z: sideM / 2 };
 
           lastDimAnchors = [
             { a: new THREE.Vector3(-frontM / 2, boyM + 0.22, sideM / 2 + 0.08), b: new THREE.Vector3(frontM / 2, boyM + 0.22, sideM / 2 + 0.08), text: 'Ön: ' + Math.round(frontM * 100) + ' cm (' + pF + ' Kanat)' },
@@ -538,6 +647,7 @@
         } else {
           const p0 = cfg.panelCounts[0] || 5;
           modelGroup.add(buildBalkonSegment(enM, boyM, p0, cfg, true, true));
+          lastRect = { x0: -enM / 2, x1: enM / 2, y0: 0, y1: boyM, z: 0 };
           lastDimAnchors = [
             { a: new THREE.Vector3(-enM / 2, boyM + 0.22, 0.08), b: new THREE.Vector3(enM / 2, boyM + 0.22, 0.08), text: 'En: ' + Math.round(enM * 100) + ' cm (' + p0 + ' Kanat)' },
             { a: new THREE.Vector3(-enM / 2 - 0.14, 0, 0.08), b: new THREE.Vector3(-enM / 2 - 0.14, boyM, 0.08), text: 'Boy: ' + Math.round(boyM * 100) + ' cm' }
@@ -545,10 +655,114 @@
         }
       }
 
-      if (controls) {
-        controls.target.set(cfg.posX || 0, targetY + (cfg.posY || 0), cfg.posZ || 0);
-        controls.update();
+      placeBackdrop();
+      if (matchMode && applyMatch(false)) return;   // fotoğrafa kilitli kamera
+
+      /* Kamera yalnızca model türü/boyutu belirgin değişince yeniden sığdırılır;
+         kullanıcı döndürürken kaydırıcılar kamerayı sıçratmaz. */
+      modelGroup.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(modelGroup);
+      const rNow = bb.isEmpty() ? 0 : bb.getSize(new THREE.Vector3()).length() / 2;
+      const key = cat + '|' + (cfg.topo || 'I');
+      const first = fitKey === '';
+      const changed = key !== fitKey || !fittedRadius || rNow > fittedRadius * 1.3 || rNow < fittedRadius * 0.65;
+      fitKey = key;
+      if (changed) fitCamera(first ? 'iso' : 'keep');
+    }
+
+    /* Köşelerden hesaplanan kamerayı uygular */
+    function applyMatch(animate) {
+      matchActive = false;
+      if (!matchMode || !matchQuad || !lastRect) { if (controls) controls.enabled = true; return false; }
+      const pose = poseFromQuad(lastRect, matchQuad.pts, matchQuad.w, matchQuad.h, matchQuad.fov);
+      if (!pose) { if (controls) controls.enabled = true; return false; }
+      matchActive = true;
+      matchInfo = { fov: pose.fov, auto: pose.auto };
+      if (controls) controls.enabled = false;
+
+      const pos = new THREE.Vector3(pose.pos[0], pose.pos[1], pose.pos[2]);
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(pose.x[0], pose.x[1], pose.x[2]),
+        new THREE.Vector3(pose.y[0], pose.y[1], pose.y[2]),
+        new THREE.Vector3(pose.z[0], pose.z[1], pose.z[2])
+      ));
+      camera.near = 0.05;
+      camera.far = Math.max(100, pos.length() * 20);
+      if (!animate && camAnim) {            // geçiş sürerken hedefi güncelle, sıçratma
+        camAnim.p1 = pos; camAnim.q1 = q; camAnim.f1 = pose.fov;
+      } else if (animate) {
+        camAnim = {
+          t0: performance.now(), dur: 650,
+          p0: camera.position.clone(), q0: camera.quaternion.clone(), f0: camera.fov,
+          p1: pos, q1: q, f1: pose.fov
+        };
+      } else {
+        camAnim = null;
+        camera.position.copy(pos);
+        camera.quaternion.copy(q);
+        camera.fov = pose.fov;
+        camera.updateProjectionMatrix();
       }
+      return true;
+    }
+
+    /* Serbest moda geçerken orbit merkezini modele al (kamera olduğu yerde kalır) */
+    function syncOrbitToModel() {
+      modelGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(modelGroup);
+      if (box.isEmpty() || !controls) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const radius = Math.max(0.7, box.getSize(new THREE.Vector3()).length() / 2);
+      controls.enabled = true;
+      controls.minDistance = radius * 0.4;
+      controls.maxDistance = radius * 9;
+      controls.target.copy(center);
+      controls.update();
+      fittedRadius = radius;
+    }
+
+    /* Kamerayı modelin tamamı ve ölçü etiketleri görünecek şekilde konumlar */
+    const VIEW_DIRS = {
+      iso: new THREE.Vector3(0.62, 0.42, 0.66),
+      front: new THREE.Vector3(0, 0.06, 1),
+      side: new THREE.Vector3(1, 0.1, 0),
+      top: new THREE.Vector3(0.001, 1, 0.12)
+    };
+
+    function fitCamera(mode) {
+      if (canvas.clientWidth < 10 || canvas.clientHeight < 10) { pendingFit = mode; return; }
+      pendingFit = null;
+      modelGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(modelGroup);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const radius = Math.max(0.7, box.getSize(new THREE.Vector3()).length() / 2);
+
+      camera.aspect = canvas.clientWidth / canvas.clientHeight;
+      const vFov = (camera.fov * Math.PI) / 180;
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+      const dist = (radius * 1.08) / Math.sin(Math.min(vFov, hFov) / 2);
+
+      let dir;
+      if (VIEW_DIRS[mode]) dir = VIEW_DIRS[mode].clone();
+      else {
+        const t = controls ? controls.target : new THREE.Vector3();
+        dir = camera.position.clone().sub(t);
+        if (dir.lengthSq() < 1e-4) dir = VIEW_DIRS.iso.clone();
+      }
+      dir.normalize();
+
+      camera.near = 0.05;
+      camera.far = Math.max(100, dist * 12);
+      camera.position.copy(center).addScaledVector(dir, dist);
+      camera.updateProjectionMatrix();
+      if (controls) {
+        controls.minDistance = radius * 0.4;
+        controls.maxDistance = radius * 9;
+        controls.target.copy(center);
+        controls.update();
+      } else camera.lookAt(center);
+      fittedRadius = radius;
     }
 
     function setCameraView(mode) {
@@ -559,20 +773,34 @@
       }
       autoRotate = false;
       if (controls) controls.autoRotate = false;
-      const t = controls ? controls.target.clone() : new THREE.Vector3(0, 1.05, 0);
-      if (mode === 'front') camera.position.set(t.x, t.y + 0.05, 4.6);
-      else if (mode === 'side') camera.position.set(4.6, t.y + 0.2, t.z);
-      else if (mode === 'top') camera.position.set(t.x, 5.4, t.z + 0.4);
-      else camera.position.set(2.8, t.y + 0.9, 4.4);
-      if (controls) controls.update();
+      camAnim = null;
+      camera.fov = 42;
+      fitCamera(mode === 'fit' ? 'keep' : mode);
       return false;
     }
 
+    /* mode: 'match' (fotoğrafa oturt) | 'free' / '3d-plane' (serbest 3B) | 'flat-bg' | 'none' */
     function setPhotoMode(imgEl, mode, depthVal) {
+      const wasMatch = matchActive;
       currentPhotoImg = imgEl || null;
-      photoMode = (imgEl && mode && mode !== 'none') ? mode : 'none';
       if (typeof depthVal === 'number') photoDepth = depthVal;
+      const m = (imgEl && mode) ? mode : 'none';
+      matchMode = m === 'match';
+      photoMode = m === 'none' ? 'none' : (m === 'match' || m === 'flat-bg') ? 'flat-bg' : '3d-plane';
       rebuildPhotoBackdrop();
+      if (matchMode) {
+        applyMatch(!wasMatch && !!lastRect);
+      } else {
+        matchActive = false;
+        camAnim = null;
+        if (wasMatch) syncOrbitToModel(); else if (controls) controls.enabled = true;
+      }
+    }
+
+    /* Köşe noktaları değişince yalnızca kamera yeniden hesaplanır (modeli yeniden kurmaz) */
+    function setMatchQuad(info) {
+      matchQuad = info || null;
+      if (matchMode) applyMatch(false);
     }
 
     function updateDimOverlay() {
@@ -580,12 +808,19 @@
       if (!showDims || !lastDimAnchors.length) { overlay.innerHTML = ''; return; }
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
+      const pad = 8, placed = [];
       overlay.innerHTML = lastDimAnchors.map((d) => {
         const mid = d.a.clone().add(d.b).multiplyScalar(0.5).applyMatrix4(modelGroup.matrixWorld);
         mid.project(camera);
         if (mid.z > 1) return '';
-        const x = (mid.x * 0.5 + 0.5) * w;
-        const y = (-mid.y * 0.5 + 0.5) * h;
+        const half = d.text.length * 3.6 + 10;           // etiket yarı genişliği (yaklaşık)
+        let x = (mid.x * 0.5 + 0.5) * w;
+        let y = (-mid.y * 0.5 + 0.5) * h;
+        x = Math.min(w - half - pad, Math.max(half + pad, x));
+        y = Math.min(h - 22, Math.max(18, y));
+        for (let i = 0; i < 8 && placed.some((p) => Math.abs(p.x - x) < half + p.half && Math.abs(p.y - y) < 24); i++) y += 26;
+        y = Math.min(h - 22, y);
+        placed.push({ x, y, half });
         return '<span class="three-dim-pill" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px">' + d.text + '</span>';
       }).join('');
     }
@@ -593,6 +828,19 @@
     function resize() {
       const parent = canvas.parentElement;
       if (!parent) return;
+      /* Oturtma modunda alan fotoğrafla aynı oranda olmalı ki 3B ile fotoğraf birebir çakışsın */
+      if (matchActive && matchQuad && parent.parentElement && parent.parentElement.clientWidth > 40) {
+        const aspect = matchQuad.w / matchQuad.h;
+        const maxW = parent.parentElement.clientWidth;
+        const hh = Math.round(Math.min(maxW / aspect, Math.max(320, window.innerHeight * 0.72)));
+        const ww = Math.round(hh * aspect);
+        parent.classList.add('fitted');
+        if (parent.style.width !== ww + 'px') parent.style.width = ww + 'px';
+        if (parent.style.height !== hh + 'px') parent.style.height = hh + 'px';
+      } else if (parent.classList.contains('fitted')) {
+        parent.classList.remove('fitted');
+        parent.style.width = parent.style.height = '';
+      }
       const w = parent.clientWidth || 640;
       const h = parent.clientHeight || 380;
       if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) {
@@ -606,13 +854,24 @@
       requestAnimationFrame(animate);
       if (canvas.offsetParent === null) return;
       resize();
-      if (controls) controls.update();
+      if (camAnim) {
+        const k = Math.min(1, (performance.now() - camAnim.t0) / camAnim.dur);
+        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        camera.position.lerpVectors(camAnim.p0, camAnim.p1, e);
+        camera.quaternion.copy(camAnim.q0).slerp(camAnim.q1, e);
+        camera.fov = camAnim.f0 + (camAnim.f1 - camAnim.f0) * e;
+        camera.updateProjectionMatrix();
+        if (k >= 1) camAnim = null;
+      }
+      if (pendingFit && !matchActive) fitCamera(pendingFit);
+      if (controls && !matchActive) controls.update();   // OrbitControls oturtulmuş kamerayı bozmasın
       renderer.render(scene, camera);
       updateDimOverlay();
     }
 
     function captureComposite(imgEl, outW, outH) {
       if (!imgEl) return null;
+      resize();
       renderer.render(scene, camera);
       const out = document.createElement('canvas');
       out.width = outW; out.height = outH;
@@ -640,7 +899,7 @@
     renderer.setClearColor(0x070d18, 1);
     animate();
 
-    return { rebuild, setCameraView, setPhotoMode, resize, captureComposite };
+    return { rebuild, setCameraView, setPhotoMode, setMatchQuad, resize, captureComposite, isMatched: () => matchActive, getMatchInfo: () => matchInfo };
   }
 
   let vpStep2 = null;
@@ -666,6 +925,14 @@
       if (vpStep2) vpStep2.setPhotoMode(imgEl, mode, depthVal);
       if (vpStep4) vpStep4.setPhotoMode(imgEl, mode, depthVal);
     },
+    setMatchQuad(info) {
+      this.init();
+      if (vpStep2) vpStep2.setMatchQuad(info);
+      if (vpStep4) vpStep4.setMatchQuad(info);
+    },
+    isMatched() { return !!(vpStep2 && vpStep2.isMatched()); },
+    getMatchInfo() { return vpStep2 ? vpStep2.getMatchInfo() : null; },
+    _poseFromQuad: poseFromQuad,
     resizeAll() {
       if (vpStep2) vpStep2.resize();
       if (vpStep4) vpStep4.resize();

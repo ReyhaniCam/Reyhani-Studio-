@@ -48,8 +48,10 @@
     cadPosY: 0,
     cadRotY: 0,
     cadScale3d: 1,
-    cadPhotoDepth: 0.35,
-    threePhotoMode: '3d-plane'
+    cadPhotoDepth: 0.15,
+    threePhotoMode: '3d-plane',
+    viewMode: 'match',   // 'match' = fotoğrafa oturt | 'free' = serbest 3B | 'none' = sadece model
+    cadFov: 0            // 0 = otomatik lens
   };
   let img = null;
   const MAX_W = 1280, MAX_UNDO = 25;
@@ -477,9 +479,8 @@
     S.hasPaint = false; S.hasImage = true;
     box.hidden = true; $('stage').hidden = $('tools').hidden = $('cadPanel').hidden = false;
     S.baked3dDataUrl = null;
-    S.threePhotoMode = '3d-plane';
-    if ($('threePhotoMode')) $('threePhotoMode').value = '3d-plane';
-    if (window.ThreeStudio) ThreeStudio.setPhotoMode(img, '3d-plane', S.cadPhotoDepth);
+    pushMatchQuad();
+    applyViewMode('match', true);
     syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
   }
@@ -543,6 +544,7 @@
       }
       syncCadPanelUI();
       render();
+      if (S.viewMode === 'match' && !canMatch()) applyViewMode('free', true);
     });
   });
 
@@ -629,6 +631,7 @@
     updateCoverage();
     syncButtons();
     updateNext();
+    pushMatchQuad();
   }
 
   function getEffectivePanelCounts(quadCount) {
@@ -1139,34 +1142,80 @@
     if (b.dataset.cam === 'auto') b.classList.toggle('sel', active);
   }));
 
-  if ($('threePhotoMode')) {
-    $('threePhotoMode').addEventListener('change', (e) => {
-      const m = e.target.value;
-      if (!img && m !== 'none') {
-        e.target.value = 'none';
-        toast('Önce bir fotoğraf yükleyin veya "Örnek Balkon Yükle"ye basın.');
-        return;
-      }
-      S.threePhotoMode = m;
-      if (window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, m, S.cadPhotoDepth);
+  /* ---------- 3B Görünüm Modu: Fotoğrafa Oturt / Serbest 3B / Sadece Model ---------- */
+  const VIEW_HINTS = {
+    match: 'Köşe noktalarını 2B alanda sürükleyin, model fotoğrafa otomatik oturur • Döndürmek için “Serbest 3B”',
+    free: 'Sol tık: 360° döndür • Tekerlek: yakınlaş • Sağ tık: kaydır • Geri dönmek için “Fotoğrafa Oturt”',
+    none: 'Sol tık: 360° döndür • Tekerlek: yakınlaş • Sağ tık: kaydır'
+  };
+
+  function canMatch() {
+    return !!(img && S.quads && S.quads.length && (S.tool === '3d-flat' || S.tool === '3d-l') &&
+      (!S.cat || S.cat === 'balkon' || S.cat === 'ayna' || S.cat === 'vitrin'));
+  }
+
+  function pushMatchQuad() {
+    if (!window.ThreeStudio || !img || !S.quads || !S.quads.length) return;
+    const q = S.quads[0];                       // ön yüz: Düz/U için tek dörtgen, L için sol dörtgen
+    window.ThreeStudio.setMatchQuad({
+      pts: q.map((p) => ({ x: p.x, y: p.y })),
+      w: view.width, h: view.height, fov: S.cadFov
+    });
+    updateLensOut();
+  }
+
+  function updateLensOut() {
+    const out = $('cadFovOut');
+    if (!out) return;
+    if (S.cadFov > 0) { out.textContent = S.cadFov + '°'; return; }
+    const info = window.ThreeStudio && ThreeStudio.getMatchInfo && ThreeStudio.getMatchInfo();
+    out.textContent = info ? 'Oto (' + Math.round(info.fov) + '°)' : 'Oto';
+  }
+
+  function applyViewMode(mode, silent) {
+    let m = mode;
+    if (m !== 'none' && !img) { if (!silent) toast('Önce bir fotoğraf yükleyin veya “Örnek Balkon Yükle”ye basın.'); m = 'none'; }
+    if (m === 'match' && !canMatch()) {
+      if (!silent) toast('Fotoğrafa oturtmak için “3B Düz / L-Balkon” aracıyla köşeleri işaretleyin (Cam Balkon, Ayna veya Vitrin).');
+      m = img ? 'free' : 'none';
+    }
+    S.viewMode = m;
+    S.threePhotoMode = m === 'match' ? 'flat-bg' : (m === 'free' ? '3d-plane' : 'none');
+    document.querySelectorAll('.view-mode-btn').forEach((b) => b.classList.toggle('sel', b.dataset.mode === m));
+    document.querySelectorAll('.three-hint').forEach((h) => { h.textContent = VIEW_HINTS[m] || VIEW_HINTS.none; });
+    document.querySelectorAll('.cam-btn[data-cam="auto"]').forEach((b) => b.classList.remove('sel'));
+    if (window.ThreeStudio) {
+      ThreeStudio.setPhotoMode(img, m, S.cadPhotoDepth);
+      pushMatchQuad();
+    }
+    updateLensOut();
+  }
+
+  document.querySelectorAll('.view-mode-btn').forEach((b) => b.addEventListener('click', () => applyViewMode(b.dataset.mode, false)));
+
+  /* Kamera butonları oturtma modundayken serbest moda geçirir (tek tıkla döndürmeye başlanır) */
+  document.querySelectorAll('.cam-btn').forEach((b) => b.addEventListener('click', () => {
+    if (S.viewMode === 'match' && img && b.dataset.cam !== 'fit') applyViewMode('free', true);
+  }, true));
+
+  if ($('cadFov')) {
+    $('cadFov').addEventListener('input', (e) => {
+      S.cadFov = +e.target.value;
+      pushMatchQuad();
     });
   }
 
   if ($('bake3dBtn')) {
     $('bake3dBtn').addEventListener('click', () => {
-      if (!img) { toast('Önce bir fotoğraf yükleyin veya "Örnek Balkon Yükle"ye basın.'); return; }
-      if (S.threePhotoMode === 'none') {
-        S.threePhotoMode = '3d-plane';
-        if ($('threePhotoMode')) $('threePhotoMode').value = '3d-plane';
-        if (window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, '3d-plane', S.cadPhotoDepth);
-      }
+      if (!img) { toast('Önce bir fotoğraf yükleyin veya “Örnek Balkon Yükle”ye basın.'); return; }
+      if (S.viewMode === 'none') applyViewMode(canMatch() ? 'match' : 'free', true);
       if (!window.ThreeStudio) return;
       const dataUrl = window.ThreeStudio.captureComposite(img, view.width, view.height);
       if (dataUrl) {
         S.baked3dDataUrl = dataUrl;
         S.hasPaint = true;
         updateNext();
-        toast('3B model fotoğrafa sabitlendi! "Devam →" ile sonuca geçebilirsiniz.');
+        toast('3B model fotoğrafa sabitlendi! “Devam →” ile sonuca geçebilirsiniz.');
       }
     });
   }
@@ -1178,7 +1227,7 @@
   $('cadPhotoDepth').addEventListener('input', (e) => {
     S.cadPhotoDepth = +e.target.value;
     $('cadPhotoDepthOut').textContent = Math.round(S.cadPhotoDepth * 100) + '%';
-    if (img && window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, S.threePhotoMode, S.cadPhotoDepth);
+    if (img && S.viewMode === 'free' && window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, 'free', S.cadPhotoDepth);
   });
 
   if ($('threeFold4')) {
