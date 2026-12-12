@@ -327,6 +327,20 @@
     }
     tc.restore();
 
+    /* 2b. Fotoğraftan gerçek ortam yansıması (yatay aynalanmış, bulanık) */
+    tc.save();
+    tc.beginPath(); tc.rect(b.minX, b.minY, b.w, b.h); tc.clip();
+    tc.globalAlpha = isMirror ? 0.40 : 0.17;
+    tc.filter = 'blur(14px) saturate(1.2)';
+    tc.translate(b.minX + b.maxX, 0); tc.scale(-1, 1);
+    tc.drawImage(img, 0, 0, w, h);
+    tc.restore();
+    /* Üst ve alt kenarda hafif derinlik gölgesi */
+    const dep = tc.createLinearGradient(0, b.minY, 0, b.maxY);
+    dep.addColorStop(0, 'rgba(0,0,0,0.16)'); dep.addColorStop(0.12, 'rgba(0,0,0,0)');
+    dep.addColorStop(0.88, 'rgba(0,0,0,0)'); dep.addColorStop(1, 'rgba(0,0,0,0.14)');
+    tc.fillStyle = dep; tc.fillRect(b.minX, b.minY, b.w, b.h);
+
     /* 3. Kategoriye Özel Teknik İmalat Detayları */
     if (S.cat === 'balkon') {
       const sistem = S.sel.sistem || 'katlanir-beyaz';
@@ -442,7 +456,16 @@
   }
 
   /* ---------- Adım 4: Önizleme ve sonuç ---------- */
-  let busy = false;
+  let busy = false, techSnap = null, aiSnap = null;
+  function setView(v) {
+    const src = v === 'ai' && aiSnap ? aiSnap : techSnap; if (!src) return;
+    const rc = $('maskCanvas'), c = rc.getContext('2d');
+    c.clearRect(0, 0, rc.width, rc.height); c.drawImage(src, 0, 0);
+    $('viewTech').classList.toggle('on', v !== 'ai'); $('viewAi').classList.toggle('on', v === 'ai');
+    $('maskCaption').textContent = v === 'ai' ? 'AI ile giydirilmiş görsel (deneysel)' : 'Teknik doğrama & cam önizlemesi';
+  }
+  $('viewTech').addEventListener('click', () => setView('tech'));
+  $('viewAi').addEventListener('click', () => setView('ai'));
   async function generate() {
     if (busy) return;
     updateEstimate();
@@ -479,16 +502,20 @@
 
       showResult();
       let cap = 'Teknik doğrama & cam önizlemesi';
+      const rc = $('maskCanvas'), snap = () => { const c = document.createElement('canvas'); c.width = rc.width; c.height = rc.height; c.getContext('2d').drawImage(rc, 0, 0); return c; };
+      techSnap = snap(); aiSnap = null; $('viewSeg').hidden = true;
       if (ai && ai.ok) {
         try {
-          await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
-          cap = 'AI ile giydirilmiş görsel';
+          await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, rc);
+          aiSnap = snap();
+          setView('tech');
+          $('viewSeg').hidden = false;
         } catch (e) { ai = { ok: false, reason: 'görsel işlenemedi' }; }
       }
       if (ai && !ai.ok) {
         console.warn('AI kullanılamadı, teknik render gösterildi:', ai.reason);
       }
-      $('maskCaption').textContent = cap;
+      if (!aiSnap) $('maskCaption').textContent = cap;
       if (left !== null && left < 900) toast(left > 0 ? 'Bugün ' + left + ' ücretsiz tasarım hakkınız kaldı.' : 'Bugünkü son ücretsiz tasarım hakkınızı kullandınız.');
     } catch (e) {
       console.error(e); clearInterval(t);
