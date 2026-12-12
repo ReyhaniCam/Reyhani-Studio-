@@ -14,7 +14,7 @@
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 100);
-    camera.position.set(3.2, 2.2, 4.4);
+    camera.position.set(2.8, 1.9, 4.4);
 
     const controls = typeof THREE.OrbitControls !== 'undefined'
       ? new THREE.OrbitControls(camera, canvas)
@@ -22,9 +22,9 @@
     if (controls) {
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
-      controls.minDistance = 1.2;
-      controls.maxDistance = 14;
-      controls.maxPolarAngle = Math.PI * 0.52;
+      controls.minDistance = 1.0;
+      controls.maxDistance = 16;
+      controls.maxPolarAngle = Math.PI * 0.58;
       controls.target.set(0, 1.05, 0);
       controls.update();
     }
@@ -46,11 +46,16 @@
     grid.material.transparent = true;
     scene.add(grid);
 
+    const photoGroup = new THREE.Group();
+    scene.add(photoGroup);
+
     const modelGroup = new THREE.Group();
     scene.add(modelGroup);
 
     let autoRotate = false;
-    let transparentBg = false;
+    let photoMode = 'none'; // 'none' | '3d-plane' | 'flat-bg'
+    let currentPhotoImg = null;
+    let photoDepth = 0.35;
     let lastDimAnchors = [];
     let showDims = true;
 
@@ -92,6 +97,78 @@
         reflectivity: gloss,
         side: THREE.DoubleSide
       });
+    }
+
+    /* Yüklenen fotoğrafı 3B kabartmalı sahne duvarına dök */
+    function rebuildPhotoBackdrop() {
+      disposeGroup(photoGroup);
+      const bgImg = canvas.parentElement && canvas.parentElement.querySelector('.three-bg-img');
+
+      if (!currentPhotoImg || photoMode === 'none') {
+        if (bgImg) bgImg.hidden = true;
+        grid.visible = true;
+        renderer.setClearColor(0x070d18, 1);
+        return;
+      }
+
+      if (photoMode === 'flat-bg') {
+        if (bgImg) {
+          bgImg.src = currentPhotoImg.src;
+          bgImg.hidden = false;
+        }
+        grid.visible = false;
+        renderer.setClearColor(0x070d18, 0);
+        return;
+      }
+
+      /* 3D-Plane Modu: Fotoğraf 3B uzayda derinlikli sahne olarak yer alır */
+      if (bgImg) bgImg.hidden = true;
+      grid.visible = true;
+      renderer.setClearColor(0x070d18, 1);
+
+      const iw = currentPhotoImg.naturalWidth || 960;
+      const ih = currentPhotoImg.naturalHeight || 640;
+      const aspect = iw / Math.max(1, ih);
+      const planeH = 4.2;
+      const planeW = planeH * aspect;
+
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = Math.min(1024, iw);
+      texCanvas.height = Math.round(texCanvas.width / aspect);
+      const tctx = texCanvas.getContext('2d');
+      tctx.drawImage(currentPhotoImg, 0, 0, texCanvas.width, texCanvas.height);
+
+      /* Parlaklık tabanlı 3B derinlik haritası (aydınlık alanlar önde, karanlık boşluklar derin) */
+      const depthCanvas = document.createElement('canvas');
+      depthCanvas.width = 160;
+      depthCanvas.height = Math.max(80, Math.round(160 / aspect));
+      const dctx = depthCanvas.getContext('2d');
+      dctx.drawImage(currentPhotoImg, 0, 0, depthCanvas.width, depthCanvas.height);
+      const imgData = dctx.getImageData(0, 0, depthCanvas.width, depthCanvas.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+        d[i] = d[i + 1] = d[i + 2] = lum;
+      }
+      dctx.putImageData(imgData, 0, 0);
+
+      const colorTex = new THREE.CanvasTexture(texCanvas);
+      const dispTex = new THREE.CanvasTexture(depthCanvas);
+
+      const geo = new THREE.PlaneGeometry(planeW, planeH, 64, 48);
+      const mat = new THREE.MeshStandardMaterial({
+        map: colorTex,
+        displacementMap: dispTex,
+        displacementScale: photoDepth,
+        roughness: 0.88,
+        metalness: 0.04,
+        side: THREE.DoubleSide
+      });
+
+      const backdrop = new THREE.Mesh(geo, mat);
+      backdrop.position.set(0, planeH / 2 - 0.15, -1.1);
+      backdrop.receiveShadow = true;
+      photoGroup.add(backdrop);
     }
 
     /* 1. CAM BALKON SEGMENTİ */
@@ -179,7 +256,6 @@
           const pivot = new THREE.Group();
           pivot.position.set(px, railH + innerH / 2, pz);
           pivot.rotation.y = rotY;
-
           pivot.add(new THREE.Mesh(pGeo, glassMat));
 
           const strip = new THREE.Mesh(stGeo, isSurme ? aluMat : sealMat);
@@ -198,15 +274,17 @@
         }
       }
 
-      const slabMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, metalness: 0.05 });
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.16, 0.12, 0.55), slabMat);
-      floor.position.set(0, -0.06, -0.22);
-      floor.receiveShadow = true;
-      seg.add(floor);
+      if (photoMode === 'none') {
+        const slabMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, metalness: 0.05 });
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.16, 0.12, 0.55), slabMat);
+        floor.position.set(0, -0.06, -0.22);
+        floor.receiveShadow = true;
+        seg.add(floor);
 
-      const ceil = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.16, 0.10, 0.55), slabMat);
-      ceil.position.set(0, segH + 0.05, -0.22);
-      seg.add(ceil);
+        const ceil = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.16, 0.10, 0.55), slabMat);
+        ceil.position.set(0, segH + 0.05, -0.22);
+        seg.add(ceil);
+      }
 
       return seg;
     }
@@ -224,7 +302,6 @@
       const glassMat = makeGlassMat(cfg);
       const steelMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.92, roughness: 0.16 });
 
-      /* Üst/Alt Vitrin Baza & Yan Dikmeler */
       const topBar = new THREE.Mesh(new THREE.BoxGeometry(enM, railH, 0.06), aluMat);
       topBar.position.set(0, boyM - railH / 2, 0);
       grp.add(topBar);
@@ -245,8 +322,7 @@
 
       for (let i = 0; i < panels; i++) {
         const xCenter = -enM / 2 + 0.022 + pw * (i + 0.5);
-        if (i === doorIdx || isKapi && i === 0) {
-          /* Açılır Cam Kapı (Menteşeli Pivot) */
+        if (i === doorIdx || (isKapi && i === 0)) {
           const pivot = new THREE.Group();
           pivot.position.set(xCenter - pw / 2, railH + innerH / 2, 0);
           pivot.rotation.y = foldFrac * (Math.PI * 0.48);
@@ -255,13 +331,11 @@
           doorMesh.position.set(pw / 2, 0, 0);
           pivot.add(doorMesh);
 
-          /* Paslanmaz Çekme Kolu */
           const hLen = Math.min(0.85, innerH * 0.36);
           const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, hLen, 16), steelMat);
           handle.position.set(pw - 0.11, 0, 0.045);
           pivot.add(handle);
 
-          /* Hidrolik Menteşe Noktaları */
           [-innerH / 2 + 0.04, innerH / 2 - 0.04].forEach((hy) => {
             const patch = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.03), steelMat);
             patch.position.set(0.045, hy, 0);
@@ -275,9 +349,11 @@
         }
       }
 
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(enM + 0.4, 0.08, 1.0), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }));
-      floor.position.set(0, -0.04, 0);
-      grp.add(floor);
+      if (photoMode === 'none') {
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(enM + 0.4, 0.08, 1.0), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }));
+        floor.position.set(0, -0.04, 0);
+        grp.add(floor);
+      }
 
       return { grp, targetY: boyM * 0.5 };
     }
@@ -289,12 +365,14 @@
       const iscilik = sel.iscilik || 'rodajli';
       const gloss = Math.max(0.2, Math.min(1, (cfg.gloss || 70) / 100));
 
-      const wall = new THREE.Mesh(
-        new THREE.BoxGeometry(enM + 0.8, boyM + 0.6, 0.12),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
-      );
-      wall.position.set(0, boyM / 2 + 0.2, -0.08);
-      grp.add(wall);
+      if (photoMode === 'none') {
+        const wall = new THREE.Mesh(
+          new THREE.BoxGeometry(enM + 0.8, boyM + 0.6, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+        );
+        wall.position.set(0, boyM / 2 + 0.2, -0.08);
+        grp.add(wall);
+      }
 
       const glassCfg = getGlassColor(cfg.colorId);
       const mirrorMat = new THREE.MeshPhysicalMaterial({
@@ -347,20 +425,17 @@
       const thick = sel.kalinlik === '12mm' ? 0.026 : (sel.kalinlik === '10mm' ? 0.020 : 0.015);
       const glassMat = makeGlassMat(cfg, Math.max(0.45, getGlassColor(cfg.colorId).op));
 
-      /* Cam Tabla (En x Boy) */
       const top = new THREE.Mesh(new THREE.BoxGeometry(enM, thick, boyM), glassMat);
       top.position.set(0, legH + thick / 2, 0);
       top.castShadow = true;
       grp.add(top);
 
-      /* Parlak Rodajlı Kenar Çerçevesi */
       const edgeMat = new THREE.MeshStandardMaterial({ color: 0xe2f4ff, transparent: true, opacity: 0.7, roughness: 0.1 });
       const rimBox = new THREE.Mesh(new THREE.BoxGeometry(enM + 0.006, thick * 0.7, boyM + 0.006), edgeMat);
       rimBox.position.copy(top.position);
       rimBox.material.wireframe = true;
       grp.add(rimBox);
 
-      /* Modern Antrasit Masa Ayakları */
       const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.35 });
       const legGeo = new THREE.BoxGeometry(0.055, legH, 0.055);
       const ox = Math.max(0.15, enM / 2 - 0.12), oz = Math.max(0.12, boyM / 2 - 0.10);
@@ -383,6 +458,12 @@
       const boyM = Math.max(0.4, (cfg.boyCm || 220) / 100);
       const cat = cfg.cat || 'balkon';
       let targetY = boyM * 0.5;
+
+      /* Kullanıcının 3B konum / dönüş / ölçek ayarları */
+      modelGroup.position.set(cfg.posX || 0, cfg.posY || 0, cfg.posZ || 0);
+      modelGroup.rotation.y = ((cfg.rotY || 0) * Math.PI) / 180;
+      const sc = cfg.scale3d || 1;
+      modelGroup.scale.set(sc, sc, sc);
 
       if (cat === 'vitrin') {
         const res = buildVitrin(enM, boyM, cfg);
@@ -465,7 +546,7 @@
       }
 
       if (controls) {
-        controls.target.set(0, targetY, 0);
+        controls.target.set(cfg.posX || 0, targetY + (cfg.posY || 0), cfg.posZ || 0);
         controls.update();
       }
     }
@@ -479,27 +560,19 @@
       autoRotate = false;
       if (controls) controls.autoRotate = false;
       const t = controls ? controls.target.clone() : new THREE.Vector3(0, 1.05, 0);
-      if (mode === 'front') camera.position.set(t.x, t.y + 0.1, 4.6);
+      if (mode === 'front') camera.position.set(t.x, t.y + 0.05, 4.6);
       else if (mode === 'side') camera.position.set(4.6, t.y + 0.2, t.z);
       else if (mode === 'top') camera.position.set(t.x, 5.4, t.z + 0.4);
-      else camera.position.set(3.2, t.y + 1.1, 4.2);
+      else camera.position.set(2.8, t.y + 0.9, 4.4);
       if (controls) controls.update();
       return false;
     }
 
-    function setPhotoBg(imgEl, enabled) {
-      transparentBg = !!enabled;
-      const bgImg = canvas.parentElement && canvas.parentElement.querySelector('.three-bg-img');
-      if (bgImg) {
-        if (transparentBg && imgEl && imgEl.src) {
-          bgImg.src = imgEl.src;
-          bgImg.hidden = false;
-        } else {
-          bgImg.hidden = true;
-        }
-      }
-      grid.visible = !transparentBg;
-      renderer.setClearColor(0x070d18, transparentBg ? 0 : 1);
+    function setPhotoMode(imgEl, mode, depthVal) {
+      currentPhotoImg = imgEl || null;
+      photoMode = (imgEl && mode && mode !== 'none') ? mode : 'none';
+      if (typeof depthVal === 'number') photoDepth = depthVal;
+      rebuildPhotoBackdrop();
     }
 
     function updateDimOverlay() {
@@ -508,7 +581,7 @@
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
       overlay.innerHTML = lastDimAnchors.map((d) => {
-        const mid = d.a.clone().add(d.b).multiplyScalar(0.5);
+        const mid = d.a.clone().add(d.b).multiplyScalar(0.5).applyMatrix4(modelGroup.matrixWorld);
         mid.project(camera);
         if (mid.z > 1) return '';
         const x = (mid.x * 0.5 + 0.5) * w;
@@ -537,12 +610,20 @@
       renderer.render(scene, camera);
       updateDimOverlay();
     }
-    renderer.setClearColor(0x070d18, 1);
-    animate();
 
     function captureComposite(imgEl, outW, outH) {
       if (!imgEl) return null;
       renderer.render(scene, camera);
+      const out = document.createElement('canvas');
+      out.width = outW; out.height = outH;
+      const octx = out.getContext('2d');
+
+      if (photoMode === '3d-plane') {
+        /* 3B sahne içi fotoğraf zaten WebGL içinde render edildi */
+        octx.drawImage(canvas, 0, 0, outW, outH);
+        return out.toDataURL('image/png');
+      }
+
       const vw = canvas.clientWidth || 640;
       const vh = canvas.clientHeight || 340;
       const iw = imgEl.naturalWidth || outW;
@@ -551,16 +632,15 @@
       const dw = iw * scale, dh = ih * scale;
       const dx = (vw - dw) / 2, dy = (vh - dh) / 2;
       const pr = canvas.width / Math.max(1, vw);
-
-      const out = document.createElement('canvas');
-      out.width = outW; out.height = outH;
-      const octx = out.getContext('2d');
       octx.drawImage(imgEl, 0, 0, outW, outH);
       octx.drawImage(canvas, dx * pr, dy * pr, dw * pr, dh * pr, 0, 0, outW, outH);
       return out.toDataURL('image/png');
     }
 
-    return { rebuild, setCameraView, setPhotoBg, resize, captureComposite };
+    renderer.setClearColor(0x070d18, 1);
+    animate();
+
+    return { rebuild, setCameraView, setPhotoMode, resize, captureComposite };
   }
 
   let vpStep2 = null;
@@ -581,9 +661,10 @@
       const vp = which === 4 ? vpStep4 : vpStep2;
       return vp ? vp.setCameraView(mode) : false;
     },
-    setPhotoBg(imgEl, enabled) {
+    setPhotoMode(imgEl, mode, depthVal) {
       this.init();
-      if (vpStep2) vpStep2.setPhotoBg(imgEl, enabled);
+      if (vpStep2) vpStep2.setPhotoMode(imgEl, mode, depthVal);
+      if (vpStep4) vpStep4.setPhotoMode(imgEl, mode, depthVal);
     },
     resizeAll() {
       if (vpStep2) vpStep2.resize();

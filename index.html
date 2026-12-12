@@ -218,7 +218,11 @@
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="side">Yan</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="top">Üst</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="auto">↻ Döndür</button>
-            <label class="cad-chk"><input type="checkbox" id="threePhotoBgChk"> <span>Fotoğraf Arka Plan</span></label>
+            <select id="threePhotoMode" class="cad-select" aria-label="Fotoğraf 3B Modu">
+              <option value="3d-plane">🧊 3B Sahne İçi Fotoğraf</option>
+              <option value="flat-bg">📷 Sabit Fotoğraf Arka Plan</option>
+              <option value="none">Sadece 3B Sahne</option>
+            </select>
             <button type="button" class="btn primary sm" id="bake3dBtn" title="3B modeli fotoğrafın üzerine sabitle">📸 3B'yi Fotoğrafa Sabitle</button>
           </div>
         </div>
@@ -266,6 +270,28 @@
         <div class="cad-field">
           <div class="cad-lbl"><span>Cam Yansıma &amp; Parlaklık</span><output id="cadGlossOut">%70</output></div>
           <div class="cad-ctrl"><input type="range" id="cadGlossRange" min="15" max="100" step="5" value="70"></div>
+        </div>
+      </div>
+      <div class="cad-grid" id="cad3dTransformRow">
+        <div class="cad-field">
+          <div class="cad-lbl"><span>3B Yatay Konum (X)</span><output id="cadPosXOut">0.0 m</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadPosX" min="-2.5" max="2.5" step="0.05" value="0"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>3B Dikey Konum (Y)</span><output id="cadPosYOut">0.0 m</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadPosY" min="-1.5" max="2.0" step="0.05" value="0"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>3B Açı (Dönüş)</span><output id="cadRotYOut">0°</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadRotY" min="-90" max="90" step="2" value="0"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>3B Model Ölçeği</span><output id="cadScale3dOut">%100</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadScale3d" min="0.4" max="2.0" step="0.05" value="1"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Fotoğraf 3B Derinlik</span><output id="cadPhotoDepthOut">35%</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadPhotoDepth" min="0" max="1" step="0.05" value="0.35"></div>
         </div>
       </div>
       <div class="cad-l-row" id="cadLWidths" hidden>

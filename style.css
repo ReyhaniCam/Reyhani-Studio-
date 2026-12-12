@@ -453,3 +453,5 @@ figcaption{padding:8px 12px;font-size:.82rem;color:var(--muted)}
 
 .cad-cat-switch{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #stepper li{cursor:pointer}
+
+.cad-select{min-height:34px;padding:4px 10px;border-radius:10px;background:var(--panel);color:var(--text);border:1px solid var(--line);font-size:.8rem;font-family:inherit}

@@ -43,7 +43,13 @@
     cadLeftCm: 180,
     cadRightCm: 120,
     cadTopo: 'I',
-    baked3dDataUrl: null
+    baked3dDataUrl: null,
+    cadPosX: 0,
+    cadPosY: 0,
+    cadRotY: 0,
+    cadScale3d: 1,
+    cadPhotoDepth: 0.35,
+    threePhotoMode: '3d-plane'
   };
   let img = null;
   const MAX_W = 1280, MAX_UNDO = 25;
@@ -455,7 +461,7 @@
   /* ---------- Adım 2: Fotoğraf yükleme & Örnek Balkon ---------- */
   const box = $('uploadBox');
   $('fileInput').addEventListener('change', (e) => loadFile(e.target.files[0]));
-  $('changePhoto').addEventListener('click', () => { $('stage').hidden = $('tools').hidden = true; S.baked3dDataUrl = null; if (window.ThreeStudio && img) ThreeStudio.setPhotoBg(null, false); box.hidden = false; $('fileInput').value = ''; });
+  $('changePhoto').addEventListener('click', () => { $('stage').hidden = $('tools').hidden = true; S.baked3dDataUrl = null; if (window.ThreeStudio) ThreeStudio.setPhotoMode(null, 'none', S.cadPhotoDepth); box.hidden = false; $('fileInput').value = ''; });
   ['dragenter', 'dragover'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.add('drag'); }));
   ['dragleave', 'drop'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.remove('drag'); }));
   box.addEventListener('drop', (e) => loadFile(e.dataTransfer.files[0]));
@@ -471,18 +477,30 @@
     S.hasPaint = false; S.hasImage = true;
     box.hidden = true; $('stage').hidden = $('tools').hidden = $('cadPanel').hidden = false;
     S.baked3dDataUrl = null;
-    if ($('threePhotoBgChk')) $('threePhotoBgChk').checked = true;
-    if (window.ThreeStudio) ThreeStudio.setPhotoBg(img, true);
+    S.threePhotoMode = '3d-plane';
+    if ($('threePhotoMode')) $('threePhotoMode').value = '3d-plane';
+    if (window.ThreeStudio) ThreeStudio.setPhotoMode(img, '3d-plane', S.cadPhotoDepth);
     syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
   }
 
   function loadFile(file) {
-    if (!file || !file.type.startsWith('image/')) return toast('Lütfen bir fotoğraf dosyası seçin.');
-    const url = URL.createObjectURL(file), im = new Image();
-    im.onload = () => { URL.revokeObjectURL(url); setLoadedImage(im); };
-    im.onerror = () => toast('Fotoğraf açılamadı. Başka bir dosya deneyin.');
-    im.src = url;
+    if (!file) return;
+    const isImgMime = file.type && file.type.startsWith('image/');
+    const isImgExt = /\.(jpe?g|png|webp|gif|bmp|avif|jfif)$/i.test(file.name || '');
+    if (!isImgMime && !isImgExt) return toast('Lütfen geçerli bir fotoğraf dosyası seçin (JPG, PNG, WEBP).');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        setLoadedImage(im);
+        if ($('fileInput')) $('fileInput').value = '';
+      };
+      im.onerror = () => toast('Fotoğraf çözümlenemedi. Lütfen JPG veya PNG formatında deneyin.');
+      im.src = reader.result;
+    };
+    reader.onerror = () => toast('Fotoğraf dosyası okunamadı.');
+    reader.readAsDataURL(file);
   }
 
   /* Örnek Balkon Fotoğrafı Üreticisi */
@@ -1090,7 +1108,11 @@
       gloss: S.cadGloss,
       sistem: S.sel.sistem || 'katlanir-antrasit',
       colorId: S.color ? S.color.id : 'seffaf',
-      showDims: S.cadDims
+      showDims: S.cadDims,
+      posX: S.cadPosX,
+      posY: S.cadPosY,
+      rotY: S.cadRotY,
+      scale3d: S.cadScale3d
     });
   }
 
@@ -1117,24 +1139,26 @@
     if (b.dataset.cam === 'auto') b.classList.toggle('sel', active);
   }));
 
-  if ($('threePhotoBgChk')) {
-    $('threePhotoBgChk').addEventListener('change', (e) => {
-      if (!img && e.target.checked) {
-        e.target.checked = false;
-        toast('Önce bir balkon fotoğrafı yükleyin.');
+  if ($('threePhotoMode')) {
+    $('threePhotoMode').addEventListener('change', (e) => {
+      const m = e.target.value;
+      if (!img && m !== 'none') {
+        e.target.value = 'none';
+        toast('Önce bir fotoğraf yükleyin veya "Örnek Balkon Yükle"ye basın.');
         return;
       }
-      if (window.ThreeStudio) window.ThreeStudio.setPhotoBg(img, e.target.checked);
+      S.threePhotoMode = m;
+      if (window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, m, S.cadPhotoDepth);
     });
   }
-
 
   if ($('bake3dBtn')) {
     $('bake3dBtn').addEventListener('click', () => {
       if (!img) { toast('Önce bir fotoğraf yükleyin veya "Örnek Balkon Yükle"ye basın.'); return; }
-      if (!$('threePhotoBgChk').checked) {
-        $('threePhotoBgChk').checked = true;
-        if (window.ThreeStudio) window.ThreeStudio.setPhotoBg(img, true);
+      if (S.threePhotoMode === 'none') {
+        S.threePhotoMode = '3d-plane';
+        if ($('threePhotoMode')) $('threePhotoMode').value = '3d-plane';
+        if (window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, '3d-plane', S.cadPhotoDepth);
       }
       if (!window.ThreeStudio) return;
       const dataUrl = window.ThreeStudio.captureComposite(img, view.width, view.height);
@@ -1146,6 +1170,16 @@
       }
     });
   }
+
+  $('cadPosX').addEventListener('input', (e) => { S.cadPosX = +e.target.value; $('cadPosXOut').textContent = S.cadPosX.toFixed(2) + ' m'; syncThreeStudio(); });
+  $('cadPosY').addEventListener('input', (e) => { S.cadPosY = +e.target.value; $('cadPosYOut').textContent = S.cadPosY.toFixed(2) + ' m'; syncThreeStudio(); });
+  $('cadRotY').addEventListener('input', (e) => { S.cadRotY = +e.target.value; $('cadRotYOut').textContent = S.cadRotY + '°'; syncThreeStudio(); });
+  $('cadScale3d').addEventListener('input', (e) => { S.cadScale3d = +e.target.value; $('cadScale3dOut').textContent = '%' + Math.round(S.cadScale3d * 100); syncThreeStudio(); });
+  $('cadPhotoDepth').addEventListener('input', (e) => {
+    S.cadPhotoDepth = +e.target.value;
+    $('cadPhotoDepthOut').textContent = Math.round(S.cadPhotoDepth * 100) + '%';
+    if (img && window.ThreeStudio) window.ThreeStudio.setPhotoMode(img, S.threePhotoMode, S.cadPhotoDepth);
+  });
 
   if ($('threeFold4')) {
     $('threeFold4').addEventListener('input', (e) => {
