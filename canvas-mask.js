@@ -51,7 +51,8 @@
     cadPhotoDepth: 0.15,
     threePhotoMode: '3d-plane',
     viewMode: 'match',   // 'match' = fotoğrafa oturt | 'free' = serbest 3B | 'none' = sadece model
-    cadFov: 0            // 0 = otomatik lens
+    cadFov: 0,           // 0 = otomatik lens
+    autoSize: true       // ölçüleri fotoğraftan tahmin et
   };
   let img = null;
   const MAX_W = 1280, MAX_UNDO = 25;
@@ -483,6 +484,7 @@
     applyViewMode('match', true);
     syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
+    autoDetectScene(false);
   }
 
   function loadFile(file) {
@@ -1115,7 +1117,8 @@
       posX: S.cadPosX,
       posY: S.cadPosY,
       rotY: S.cadRotY,
-      scale3d: S.cadScale3d
+      scale3d: S.cadScale3d,
+      autoSize: S.autoSize
     });
   }
 
@@ -1142,6 +1145,91 @@
     if (b.dataset.cam === 'auto') b.classList.toggle('sel', active);
   }));
 
+  /* ---------- Otomatik Sahne Algılama (yapay zekâ + piksel analizi) ---------- */
+  let detectToken = 0;
+
+  function setDetectBusy(busy) {
+    const b = $('autoDetectBtn');
+    if (!b) return;
+    b.disabled = busy;
+    b.textContent = busy ? '⏳ Balkon algılanıyor…' : '✨ Balkonu Otomatik Algıla';
+  }
+
+  async function autoDetectScene(announce) {
+    if (!img || !window.SceneAnalyzer) return;
+    const token = ++detectToken;
+    setDetectBusy(true);
+    let res = null;
+    try { res = await window.SceneAnalyzer.analyze(img, view.width, view.height); } catch (e) { res = null; }
+    if (token !== detectToken) return;           // yeni fotoğraf yüklendi, eski sonucu at
+    setDetectBusy(false);
+    if (!res || !res.ok) {
+      if (announce) toast('Balkon otomatik algılanamadı. Beyaz köşe noktalarını balkonun köşelerine sürükleyin.');
+      return;
+    }
+    applyDetected(res);
+  }
+
+  function applyDetected(res) {
+    const isL = res.type === 'L' && res.corners.length === 6;
+    S.tool = isL ? '3d-l' : '3d-flat';
+    S.cadTopo = isL ? 'L' : 'I';
+    S.autoSize = true;
+    if ($('cadAutoSize')) $('cadAutoSize').checked = true;
+    document.querySelectorAll('.tool-modes .mode-btn').forEach((x) => x.classList.toggle('sel', x.dataset.tool === S.tool));
+    document.querySelectorAll('.topo-btn').forEach((t) => t.classList.toggle('sel', t.dataset.topo === S.cadTopo));
+    const labels = isL
+      ? ['Sol Üst', 'Köşe Üst', 'Sağ Üst', 'Sağ Alt', 'Köşe Alt', 'Sol Alt']
+      : ['Sol Üst', 'Sağ Üst', 'Sağ Alt', 'Sol Alt'];
+    corners3d = res.corners.map((c, i) => ({ x: c.x, y: c.y, lbl: labels[i] }));
+    S.baked3dDataUrl = null;
+    sync3dMask();
+    syncCadPanelUI();
+    render();
+    applyViewMode('match', true);
+    toast((isL ? 'L-balkon' : 'Düz balkon') + ' algılandı' + (res.source === 'ai' ? ' (yapay zekâ ile)' : '') +
+      '. 3B model fotoğrafa oturtuldu; gerekirse köşeleri sürükleyerek düzeltebilirsiniz.');
+  }
+
+  if ($('autoDetectBtn')) $('autoDetectBtn').addEventListener('click', () => {
+    if (!img) return toast('Önce bir fotoğraf yükleyin veya “Örnek Balkon Yükle”ye basın.');
+    autoDetectScene(true);
+  });
+
+  /* Fotoğrafın perspektifinden çıkan ölçüler: arayüz alanlarına yazılır */
+  function setAutoSize(on, silent) {
+    S.autoSize = !!on;
+    if ($('cadAutoSize')) $('cadAutoSize').checked = S.autoSize;
+    if (S.autoSize) syncCadPanelUI();
+    else if (!silent) toast('Ölçüler elle belirleniyor: 3B model, girdiğiniz ölçüye göre yaklaşık oturur.');
+  }
+  if ($('cadAutoSize')) $('cadAutoSize').addEventListener('change', (e) => setAutoSize(e.target.checked, false));
+
+  if (window.ThreeStudio && ThreeStudio.onEstimate) {
+    ThreeStudio.onEstimate((e) => {
+      /* 3B sahne kurulurken çağrılır; arayüzü hemen değil, sahne bitince güncelle */
+      Promise.resolve().then(() => {
+        if (!S.autoSize || S.viewMode === 'none') return;
+        if (![e.leftM, e.rightM, e.widthM].some((v) => isFinite(v))) return;
+        let leftCm, rightCm, widthCm;
+        if (e.topo === 'L') { leftCm = e.leftM * 100; rightCm = e.rightM * 100; widthCm = leftCm + rightCm; }
+        else { widthCm = e.widthM * 100; }
+        let boyCm = +$('heightCm').value || 220;
+        /* Ölçüler sınırların dışına çıkıyorsa tüm sahneyi orantılı küçült/büyüt (oranlar bozulmaz) */
+        const k = widthCm > 900 ? 900 / widthCm : (widthCm < 100 ? 100 / widthCm : 1);
+        widthCm *= k; boyCm *= k;
+        if (leftCm) { leftCm *= k; rightCm *= k; }
+        if (boyCm < 60) return;
+        if (e.topo === 'L') { S.cadLeftCm = Math.max(30, Math.round(leftCm)); S.cadRightCm = Math.max(30, Math.round(rightCm)); widthCm = S.cadLeftCm + S.cadRightCm; }
+        $('widthCm').value = Math.round(widthCm);
+        $('heightCm').value = Math.round(boyCm);
+        areaHint(); updateNext(); syncCadPanelUI();
+        if (img) render();
+        updateLensOut();
+      });
+    });
+  }
+
   /* ---------- 3B Görünüm Modu: Fotoğrafa Oturt / Serbest 3B / Sadece Model ---------- */
   const VIEW_HINTS = {
     match: 'Köşe noktalarını 2B alanda sürükleyin, model fotoğrafa otomatik oturur • Döndürmek için “Serbest 3B”',
@@ -1157,8 +1245,10 @@
   function pushMatchQuad() {
     if (!window.ThreeStudio || !img || !S.quads || !S.quads.length) return;
     const q = S.quads[0];                       // ön yüz: Düz/U için tek dörtgen, L için sol dörtgen
+    const q2 = S.quads[1];                      // L-balkonun sağ yüzü
     window.ThreeStudio.setMatchQuad({
       pts: q.map((p) => ({ x: p.x, y: p.y })),
+      pts2: q2 ? q2.map((p) => ({ x: p.x, y: p.y })) : null,
       w: view.width, h: view.height, fov: S.cadFov
     });
     updateLensOut();
@@ -1288,6 +1378,7 @@
     const syncVal = (raw) => {
       const v = Math.max(10, Math.min(1000, +raw || 10));
       $(targetId).value = v;
+      if (targetId === 'widthCm' && S.autoSize) setAutoSize(false, false);
       if (targetId === 'widthCm' && S.tool === '3d-l') {
         const sum = Math.max(60, S.cadLeftCm + S.cadRightCm);
         const r = S.cadLeftCm / sum;
@@ -1310,6 +1401,7 @@
   $('cadDimsChk').addEventListener('change', (e) => { S.cadDims = e.target.checked; if (img) render(); });
 
   ['cadLeftCm', 'cadRightCm'].forEach((id) => $(id).addEventListener('input', () => {
+    if (S.autoSize) setAutoSize(false, false);
     S.cadLeftCm = Math.max(30, +$('cadLeftCm').value || 180);
     S.cadRightCm = Math.max(30, +$('cadRightCm').value || 120);
     $('widthCm').value = S.cadLeftCm + S.cadRightCm;

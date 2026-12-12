@@ -443,6 +443,26 @@
       }
     },
 
+    /* Fotoğraftaki balkonun yerini/tipini yapay zekâya sorar (köşe algılama için tohum bilgisi) */
+    analyzeScene: async (imageDataUrl, w, h) => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const r = await fetch(AYARLAR.AI_KOPRU_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'scene', imageBase64: imageDataUrl, width: w, height: h }),
+          signal: ctl.signal
+        });
+        const text = await r.text();
+        try { return JSON.parse(text); } catch (e) { return { ok: false }; }
+      } catch (err) {
+        return { ok: false };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
     /* Sadece boyanan maske alanına AI sonucunu yerleştirir, geri kalan fotoğrafı %100 orijinal tutar */
     renderAiResult: (dataUrl, inp, origImg, mask, targetCanvas) => new Promise((resolve, reject) => {
       const im = new Image();

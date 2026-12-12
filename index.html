@@ -181,6 +181,7 @@
 
     <div class="tools" id="tools" hidden>
       <div class="tool-modes" role="group" aria-label="Çizim Araçları">
+        <button class="btn primary sm" id="autoDetectBtn" type="button" title="Fotoğraftaki balkonu yapay zekâ ile tanıyıp köşeleri, tipi ve ölçüleri otomatik belirler">✨ Balkonu Otomatik Algıla</button>
         <button class="mode-btn sel" id="tool3dFlat" type="button" data-tool="3d-flat">🧊 3B Düz Balkon (4 Köşe)</button>
         <button class="mode-btn" id="tool3dL" type="button" data-tool="3d-l">🧊 3B L-Balkon (6 Köşe)</button>
         <button class="mode-btn" id="toolPoly" type="button" data-tool="poly">⬠ Çokgen</button>
@@ -245,6 +246,7 @@
           <button type="button" class="mode-btn sm cad-cat-btn" data-cat="vitrin">Vitrin &amp; Kapı</button>
         </div>
         <label class="cad-chk"><input type="checkbox" id="cadDimsChk" checked> <span>3B Ölçü Çizgileri</span></label>
+        <label class="cad-chk" title="Açıkken en / yan kanat ölçüleri fotoğrafın perspektifinden tahmin edilir. Gerçek ölçüyü kendiniz girmek için kapatın."><input type="checkbox" id="cadAutoSize" checked> <span>📏 Ölçüleri fotoğraftan tahmin et</span></label>
       </div>
       <div class="cad-grid">
         <div class="cad-field">
@@ -293,7 +295,7 @@
           <div class="cad-lbl"><span>Kamera Lens Açısı (Oturtma)</span><output id="cadFovOut">Oto</output></div>
           <div class="cad-ctrl"><input type="range" id="cadFov" min="0" max="85" step="1" value="0"></div>
         </div>
-        <div class="cad-field">
+        <div class="cad-field" hidden>
           <div class="cad-lbl"><span>Fotoğraf 3B Derinlik</span><output id="cadPhotoDepthOut">15%</output></div>
           <div class="cad-ctrl"><input type="range" id="cadPhotoDepth" min="0" max="1" step="0.05" value="0.15"></div>
         </div>
@@ -567,6 +569,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="three-studio.js"></script>
+<script src="scene-analyzer.js"></script>
 <script src="canvas-mask.js"></script>
 </body>
 </html>

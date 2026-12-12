@@ -86,6 +86,68 @@
     };
   }
 
+  /* İki yüzün (L) kaçış noktalarından lens odağını, ön yüzden kamerayı ve yan kanat boyunu bulur.
+     rect: ön yüz dikdörtgeni (metre) • q0: ön yüz köşeleri • q1: yan yüz köşeleri [kose-ust, sag-ust, sag-alt, kose-alt] */
+  function lineX(a, b, c, d) {
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    const v = cr(cr([a.x, a.y, 1], [b.x, b.y, 1]), cr([c.x, c.y, 1], [d.x, d.y, 1]));
+    if (Math.abs(v[2]) < 1e-7 * (Math.abs(v[0]) + Math.abs(v[1]) + 1)) return null;
+    return { x: v[0] / v[2], y: v[1] / v[2] };
+  }
+
+  /* Ön yüzün gerçek genişliğini (yükseklik sabit), lensi ve L'de yan kanat boyunu fotoğraftan tahmin eder.
+     rect.x1, ön yüzün sağ ucudur (yan kanat orada başlar). Dönüş: rectC = görüntüyle tutarlı dikdörtgen */
+  function sceneFromQuads(rect, q0, q1, w, h, fovOverride) {
+    let fov = fovOverride > 0 ? fovOverride : 0, twoVP = false;
+    if (!fov && q1) {
+      const vL = lineX(q0[0], q0[1], q0[3], q0[2]);
+      const vR = lineX(q1[0], q1[1], q1[3], q1[2]);
+      if (vL && vR) {
+        const f2 = -((vL.x - w / 2) * (vR.x - w / 2) + (vL.y - h / 2) * (vR.y - h / 2));
+        if (f2 > 0) {
+          const d = (2 * Math.atan(h / (2 * Math.sqrt(f2))) * 180) / Math.PI;
+          if (d >= 20 && d <= 85) { fov = d; twoVP = true; }
+        }
+      }
+    }
+    const unit = { x0: rect.x1 - 1, x1: rect.x1, y0: rect.y0, y1: rect.y1, z: rect.z || 0 };
+    const p0 = poseFromQuad(unit, q0, w, h, fov);
+    if (!p0) return null;
+    if (!fov) fov = p0.fov;
+
+    /* Metrik ölçek: yükseklik sabitken genişlik = |g1| / |g2| */
+    const src = [[unit.x0, unit.y1], [unit.x1, unit.y1], [unit.x1, unit.y0], [unit.x0, unit.y0]];
+    const H = solveHomography(src, q0.map((p) => [p.x, p.y]));
+    const f = (h / 2) / Math.tan((fov * Math.PI) / 360), cx = w / 2, cy = h / 2;
+    const g = (c) => [(c[0] - cx * c[2]) / f, (c[1] - cy * c[2]) / f, c[2]];
+    const g1 = g([H[0], H[3], H[6]]), g2 = g([H[1], H[4], H[7]]);
+    const widthM = clampNum(v3.len(g1) / v3.len(g2), 0.3, 12);
+
+    const rectC = { x0: rect.x1 - widthM, x1: rect.x1, y0: rect.y0, y1: rect.y1, z: rect.z || 0 };
+    const pose = poseFromQuad(rectC, q0, w, h, fov);
+    if (!pose) return null;
+
+    let wingM = null;
+    if (q1) {
+      const est = [];
+      [q1[1], q1[2]].forEach((pt) => {
+        const dx = (pt.x - w / 2) / f, dy = -(pt.y - h / 2) / f;
+        const d = [0, 1, 2].map((i) => dx * pose.x[i] + dy * pose.y[i] - pose.z[i]);
+        if (Math.abs(d[0]) < 1e-6) return;
+        const t = (rectC.x1 - pose.pos[0]) / d[0];
+        if (t <= 0) return;
+        const depth = rectC.z - (pose.pos[2] + t * d[2]);
+        if (depth > 0.2 && depth < 40) est.push(depth);
+      });
+      if (est.length) wingM = est.reduce((a, b) => a + b, 0) / est.length;
+    }
+    return { pose, rectC, widthM, wingM, twoVP, fov };
+  }
+
+  function clampNum(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  let estimateHandler = null;
+
   function createViewport(canvasId, overlayId) {
     const canvas = $(canvasId);
     const overlay = $(overlayId);
@@ -152,6 +214,9 @@
     let matchInfo = null;         // son hesaplanan lens vb.
     let lastRect = null;          // modelin ön yüzü (köşelerle eşleşecek dikdörtgen)
     let camAnim = null;           // yumuşak kamera geçişi
+    let facadeA = null, facadeB = null, facadeUniforms = null;   // fotoğraf yansıtma duvarları
+    let lastCat = 'balkon', lastTopo = 'I', lastWing = null, lastAuto = true;
+    let lastEstKey = '';
 
     function disposeGroup(grp) {
       while (grp.children.length) {
@@ -229,50 +294,72 @@
       texCanvas.height = Math.round(texCanvas.width / aspect);
       texCanvas.getContext('2d').drawImage(currentPhotoImg, 0, 0, texCanvas.width, texCanvas.height);
 
-      /* Çok yumuşatılmış derinlik haritası: keskin parlaklık farkları kırışıklık yapmasın */
-      const depthCanvas = document.createElement('canvas');
-      depthCanvas.width = 96;
-      depthCanvas.height = Math.max(48, Math.round(96 / aspect));
-      const dctx = depthCanvas.getContext('2d');
-      dctx.filter = 'grayscale(1) blur(4px)';
-      dctx.drawImage(currentPhotoImg, 0, 0, depthCanvas.width, depthCanvas.height);
-
       const colorTex = new THREE.CanvasTexture(texCanvas);
-      const dispTex = new THREE.CanvasTexture(depthCanvas);
 
-      /* Birim yükseklikte düzlem; gerçek boyut placeBackdrop() ile modele göre verilir */
-      const geo = new THREE.PlaneGeometry(aspect, 1, 48, 32);
-      /* Işıktan bağımsız gerçek fotoğraf rengi (emissive) + kabartma desteği */
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x000000,
-        emissive: 0xffffff,
-        emissiveMap: colorTex,
-        roughness: 1,
-        metalness: 0,
-        displacementMap: dispTex,
-        displacementScale: photoDepth * 0.12,
-        displacementBias: -photoDepth * 0.06,
-        side: THREE.DoubleSide
-      });
-
-      backdropMesh = new THREE.Mesh(geo, mat);
+      /* Yedek: sahne çözülemezse modelin arkasında düz fotoğraf */
+      backdropMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(aspect, 1),
+        new THREE.MeshBasicMaterial({ map: colorTex, side: THREE.DoubleSide })
+      );
       photoGroup.add(backdropMesh);
+
+      /* Asıl: fotoğraf, eşleşen kamera açısından gerçek duvar düzlemlerine yansıtılır.
+         Böylece döndürdükçe fotoğraftaki bina doğru perspektifle yerinde kalır. */
+      facadeUniforms = { uMap: { value: colorTex }, uVP: { value: new THREE.Matrix4() } };
+      const facadeMat = new THREE.ShaderMaterial({
+        uniforms: facadeUniforms,
+        side: THREE.DoubleSide,
+        vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: 'uniform sampler2D uMap; uniform mat4 uVP; varying vec3 vW; void main(){ vec4 c = uVP * vec4(vW,1.0); if (c.w <= 0.0) discard; vec2 uv = c.xy / c.w * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard; gl_FragColor = vec4(texture2D(uMap, uv).rgb, 1.0); }'
+      });
+      facadeA = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), facadeMat);
+      facadeB = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), facadeMat);
+      photoGroup.add(facadeA, facadeB);
       placeBackdrop();
     }
 
-    /* Fotoğraf düzlemini modelin hemen arkasına, modelden büyük ve ortalı yerleştirir */
+    /* Fotoğraf yüzeylerini yerleştirir: sahne çözüldüyse yansıtmalı duvarlar, değilse düz yedek */
     function placeBackdrop() {
       if (!backdropMesh || photoMode !== '3d-plane') return;
+      const sc = computeScene();
+      const useFacade = !!(sc && facadeA && facadeUniforms);
+      backdropMesh.visible = !useFacade;
+      if (facadeA) { facadeA.visible = useFacade; facadeB.visible = useFacade && lastTopo === 'L' && !!matchQuad && !!matchQuad.pts2; }
+
+      if (useFacade) {
+        maybeEmitEstimate(sc);
+        const r = sc.rectC || lastRect, P = sc.pose;
+        const pc = new THREE.PerspectiveCamera(P.fov, matchQuad.w / matchQuad.h, 0.05, 1000);
+        pc.position.set(P.pos[0], P.pos[1], P.pos[2]);
+        pc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+          new THREE.Vector3(P.x[0], P.x[1], P.x[2]), new THREE.Vector3(P.y[0], P.y[1], P.y[2]), new THREE.Vector3(P.z[0], P.z[1], P.z[2])));
+        pc.updateMatrixWorld(true);
+        facadeUniforms.uVP.value.multiplyMatrices(pc.projectionMatrix, pc.matrixWorldInverse);
+
+        const BIG = 60, z0 = (r.z || 0) - 0.03;
+        if (lastTopo === 'L' && matchQuad.pts2) {
+          facadeA.position.set(r.x1 - BIG / 2, 0, z0);
+          facadeA.scale.set(BIG, BIG, 1);
+          facadeA.rotation.set(0, 0, 0);
+          facadeB.position.set(r.x1 - 0.03, 0, (r.z || 0) - BIG / 2);
+          facadeB.scale.set(BIG, BIG, 1);
+          facadeB.rotation.set(0, Math.PI / 2, 0);
+        } else {
+          facadeA.position.set((r.x0 + r.x1) / 2, 0, z0);
+          facadeA.scale.set(BIG, BIG, 1);
+          facadeA.rotation.set(0, 0, 0);
+        }
+        return;
+      }
+
       modelGroup.updateMatrixWorld(true);
       const mb = new THREE.Box3().setFromObject(modelGroup);
       const has = !mb.isEmpty();
-      const h = Math.max(3.2, (has ? mb.max.y : 2.2) * 1.55);
-      backdropMesh.scale.set(h, h, h);
-      backdropMesh.position.set(
-        has ? (mb.min.x + mb.max.x) / 2 : 0,
-        h * 0.38,
-        (has ? mb.min.z : 0) - 0.4
-      );
+      const ph = Math.max(3.2, (has ? mb.max.y : 2.2) * 1.55);
+      const asp = currentPhotoImg ? currentPhotoImg.naturalWidth / Math.max(1, currentPhotoImg.naturalHeight) : 1.5;
+      backdropMesh.scale.set(ph, ph, ph);
+      backdropMesh.position.set(has ? (mb.min.x + mb.max.x) / 2 : 0, ph * 0.38, (has ? mb.min.z : 0) - 0.4);
+      void asp;
     }
 
     /* 1. CAM BALKON SEGMENTİ */
@@ -557,6 +644,10 @@
       disposeGroup(modelGroup);
       lastDimAnchors = [];
       lastRect = null;
+      lastWing = null;
+      lastCat = cfg.cat || 'balkon';
+      lastTopo = cfg.topo || 'I';
+      lastAuto = cfg.autoSize !== false;
       showDims = cfg.showDims !== false;
 
       const enM = Math.max(0.4, (cfg.enCm || 300) / 100);
@@ -613,6 +704,7 @@
           segR.position.set(-rM * 0.25 + lM / 2, 0, -rM / 2);
           modelGroup.add(segR);
           lastRect = { x0: -rM * 0.25 - lM / 2, x1: -rM * 0.25 + lM / 2, y0: 0, y1: boyM, z: 0 };
+          lastWing = rM;
 
           lastDimAnchors = [
             { a: new THREE.Vector3(-rM * 0.25 - lM / 2, boyM + 0.22, 0.08), b: new THREE.Vector3(-rM * 0.25 + lM / 2, boyM + 0.22, 0.08), text: 'Sol: ' + Math.round(lM * 100) + ' cm (' + p0 + ' Kanat)' },
@@ -670,14 +762,50 @@
       if (changed) fitCamera(first ? 'iso' : 'keep');
     }
 
-    /* Köşelerden hesaplanan kamerayı uygular */
+    /* Köşelerden sahneyi çözer: kamera, lens ve (balkonda) görüntüyle tutarlı ölçüler */
+    function computeScene() {
+      if (!matchQuad || !lastRect) return null;
+      const q0 = matchQuad.pts, q1 = (lastTopo === 'L' && lastCat === 'balkon' && matchQuad.pts2) ? matchQuad.pts2 : null;
+      if (lastCat === 'balkon') {
+        const sc = sceneFromQuads(lastRect, q0, q1, matchQuad.w, matchQuad.h, matchQuad.fov);
+        if (sc && lastAuto) return sc;
+        if (sc) {   // ölçüler elle girildi: lens tahmini korunur, kamera kullanıcının ölçüsüne göre kurulur
+          const pose = poseFromQuad(lastRect, q0, matchQuad.w, matchQuad.h, sc.fov);
+          if (pose) return { pose, rectC: lastRect, widthM: null, wingM: null, fov: sc.fov, twoVP: sc.twoVP };
+        }
+      }
+      const pose = poseFromQuad(lastRect, q0, matchQuad.w, matchQuad.h, matchQuad.fov);
+      return pose ? { pose, rectC: lastRect, widthM: null, wingM: null, fov: pose.fov, twoVP: false } : null;
+    }
+
+    /* Ölçüler görüntüyle %4'ten fazla uyuşmuyorsa arayüze tahmini ölçüleri bildirir */
+    function maybeEmitEstimate(sc) {
+      if (!estimateHandler || canvasId !== 'threeCanvas2' || lastCat !== 'balkon' || !sc.widthM) return;
+      const curW = lastRect.x1 - lastRect.x0;
+      const wDiff = Math.abs(sc.widthM - curW) / sc.widthM;
+      if (lastTopo === 'L' && !(sc.wingM && lastWing)) return;   // L'de yan yüz yoksa tahmin güvenilmez
+      const isL = lastTopo === 'L' && sc.wingM && lastWing;
+      const wingDiff = isL ? Math.abs(sc.wingM - lastWing) / sc.wingM : 0;
+      if (wDiff < 0.04 && wingDiff < 0.04) return;
+      const payload = isL
+        ? { topo: 'L', leftM: sc.widthM, rightM: sc.wingM, fov: sc.fov, twoVP: sc.twoVP }
+        : { topo: lastTopo, widthM: sc.widthM, fov: sc.fov, twoVP: sc.twoVP };
+      const key = JSON.stringify(payload, (k, v) => (typeof v === 'number' ? Math.round(v * 20) / 20 : v));
+      if (key === lastEstKey) return;      // aynı tahmin tekrar tekrar gönderilmesin
+      lastEstKey = key;
+      estimateHandler(payload);
+    }
+
+
     function applyMatch(animate) {
       matchActive = false;
       if (!matchMode || !matchQuad || !lastRect) { if (controls) controls.enabled = true; return false; }
-      const pose = poseFromQuad(lastRect, matchQuad.pts, matchQuad.w, matchQuad.h, matchQuad.fov);
-      if (!pose) { if (controls) controls.enabled = true; return false; }
+      const sc = computeScene();
+      if (!sc) { if (controls) controls.enabled = true; return false; }
+      const pose = sc.pose;
       matchActive = true;
-      matchInfo = { fov: pose.fov, auto: pose.auto };
+      matchInfo = { fov: pose.fov, auto: sc.twoVP || pose.auto, twoVP: sc.twoVP };
+      maybeEmitEstimate(sc);
       if (controls) controls.enabled = false;
 
       const pos = new THREE.Vector3(pose.pos[0], pose.pos[1], pose.pos[2]);
@@ -800,7 +928,9 @@
     /* Köşe noktaları değişince yalnızca kamera yeniden hesaplanır (modeli yeniden kurmaz) */
     function setMatchQuad(info) {
       matchQuad = info || null;
+      lastEstKey = '';
       if (matchMode) applyMatch(false);
+      else if (photoMode === '3d-plane') placeBackdrop();
     }
 
     function updateDimOverlay() {
@@ -899,7 +1029,7 @@
     renderer.setClearColor(0x070d18, 1);
     animate();
 
-    return { rebuild, setCameraView, setPhotoMode, setMatchQuad, resize, captureComposite, isMatched: () => matchActive, getMatchInfo: () => matchInfo };
+    return { rebuild, setCameraView, setPhotoMode, setMatchQuad, resize, captureComposite, isMatched: () => matchActive, getMatchInfo: () => matchInfo, _debug: () => ({ camera, modelGroup, photoGroup }) };
   }
 
   let vpStep2 = null;
@@ -925,6 +1055,8 @@
       if (vpStep2) vpStep2.setPhotoMode(imgEl, mode, depthVal);
       if (vpStep4) vpStep4.setPhotoMode(imgEl, mode, depthVal);
     },
+    onEstimate(fn) { estimateHandler = fn; },
+    _debug() { return vpStep2 ? vpStep2._debug() : null; },
     setMatchQuad(info) {
       this.init();
       if (vpStep2) vpStep2.setMatchQuad(info);
@@ -933,6 +1065,7 @@
     isMatched() { return !!(vpStep2 && vpStep2.isMatched()); },
     getMatchInfo() { return vpStep2 ? vpStep2.getMatchInfo() : null; },
     _poseFromQuad: poseFromQuad,
+    _sceneFromQuads: sceneFromQuads,
     resizeAll() {
       if (vpStep2) vpStep2.resize();
       if (vpStep4) vpStep4.resize();
