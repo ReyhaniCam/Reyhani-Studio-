@@ -37,6 +37,7 @@
         'katlanir-beyaz': 'frameless folding glass balcony system with 35mm-thick top and bottom powder-coated pure white (RAL 9016) aluminum base tracks, 2mm vertical transparent polycarbonate H-profile seals between 60cm wide glass panes, and concealed stainless steel pivot hinges',
         'katlanir-antrasit': 'frameless folding glass balcony system with 35mm-thick top and bottom matte anthracite grey (RAL 7016) powder-coated aluminum base tracks, 2mm vertical transparent polycarbonate H-profile seals between 60cm wide glass panes, and integrated water drainage channels',
         'surme-antrasit': 'multi-track sliding glass balcony enclosure with slim 28mm matte anthracite grey (RAL 7016) aluminum sash profiles, overlapping tempered glass panels, brushed aluminum interlock stiles, and recessed bottom roller track',
+        'giyotin-antrasit': 'motorized vertical guillotine glass balcony system with heavy-duty matte anthracite (RAL 7016) aluminum side channels, slim horizontal aluminum sash bars, and sleek architectural glass panels',
         ahsap: 'folding glass balcony system with realistic golden oak wood-grain transfer-coated aluminum top and bottom 35mm base tracks and vertical transparent polycarbonate H-gasket seals between glass panes'
       }
     },
@@ -78,7 +79,7 @@
     }
   };
 
-  /* Kategori ve seçime göre GitHub Pages üzerindeki referans montaj fotoğrafı eşlemesi */
+  /* Kategori ve seçime göre GitHub Pages üzerindeki yedek referans montaj fotoğrafı eşlemesi */
   const REF_MAP = {
     balkon: (sel) => (sel && sel.sistem === 'surme-antrasit') ? 'refs/balkon-surme.jpg' : 'refs/balkon-katlanir.jpg',
     vitrin: () => 'refs/vitrin-aluminyum.jpg',
@@ -86,10 +87,78 @@
     masa: () => 'refs/masa-cami.jpg'
   };
 
-  let lastContext = { catId: null, sel: {} };
+  let lastContext = { catId: null, sel: {}, catalogItem: null };
   const refCache = {};
 
+  function resizeImageToDataUrl(imgSource, maxDim, quality) {
+    const scale = Math.min(1, maxDim / Math.max(imgSource.naturalWidth || imgSource.width, imgSource.naturalHeight || imgSource.height));
+    const w = Math.max(1, Math.round((imgSource.naturalWidth || imgSource.width) * scale));
+    const h = Math.max(1, Math.round((imgSource.naturalHeight || imgSource.height) * scale));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(imgSource, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', quality || 0.88);
+  }
+
+  async function fileToResizedDataUrl(file, maxDim) {
+    const url = URL.createObjectURL(file);
+    try {
+      return await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(resizeImageToDataUrl(im, maxDim || 512, 0.88));
+        };
+        im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Görsel okunamadı')); };
+        im.src = url;
+      });
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw e;
+    }
+  }
+
+  /* Hazır seri seçildiğinde ve refs/ klasöründe fotoğraf yoksa prosedürel 512x512 mimari referans üretir */
+  function generateBuiltinRefImage(catalogItem) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    const sky = ctx.createLinearGradient(0, 0, 0, 512);
+    sky.addColorStop(0, '#9EC5E8'); sky.addColorStop(1, '#DCEAF5');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 512, 512);
+
+    const accent = (catalogItem && catalogItem.accent) || '#2B3138';
+    const glass = (catalogItem && catalogItem.glass) || 'rgba(40,55,70,0.42)';
+
+    ctx.fillStyle = glass;
+    ctx.fillRect(24, 32, 464, 448);
+
+    /* Alüminyum üst ve alt baza */
+    ctx.fillStyle = accent;
+    ctx.fillRect(18, 24, 476, 28);
+    ctx.fillRect(18, 460, 476, 28);
+
+    if (catalogItem && catalogItem.sistem === 'giyotin-antrasit') {
+      ctx.fillRect(18, 24, 20, 464);
+      ctx.fillRect(474, 24, 20, 464);
+      ctx.fillRect(24, 180, 464, 14);
+      ctx.fillRect(24, 330, 464, 14);
+    } else {
+      for (let i = 1; i <= 4; i++) {
+        const x = 24 + (464 * i) / 5;
+        ctx.fillStyle = (catalogItem && catalogItem.sistem === 'surme-antrasit') ? accent : 'rgba(235,248,255,0.65)';
+        ctx.fillRect(x - 3, 52, 6, 408);
+      }
+    }
+    return c.toDataURL('image/jpeg', 0.88);
+  }
+
   async function loadReferenceBase64(catId, sel) {
+    if (lastContext.catalogItem) {
+      if (lastContext.catalogItem.imageDataUrl) return lastContext.catalogItem.imageDataUrl;
+      if (lastContext.catalogItem.builtin) return generateBuiltinRefImage(lastContext.catalogItem);
+    }
+
     const resolver = REF_MAP[catId];
     if (!resolver) return null;
     const path = resolver(sel);
@@ -106,14 +175,7 @@
         const im = new Image();
         im.onload = () => {
           URL.revokeObjectURL(url);
-          /* flux-2-dev input_image_2 sınırı: max 512x512 */
-          const scale = Math.min(1, 512 / Math.max(im.naturalWidth, im.naturalHeight));
-          const w = Math.max(1, Math.round(im.naturalWidth * scale));
-          const h = Math.max(1, Math.round(im.naturalHeight * scale));
-          const c = document.createElement('canvas');
-          c.width = w; c.height = h;
-          c.getContext('2d').drawImage(im, 0, 0, w, h);
-          resolve(c.toDataURL('image/jpeg', 0.88));
+          resolve(resizeImageToDataUrl(im, 512, 0.88));
         };
         im.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
         im.src = url;
@@ -123,6 +185,114 @@
       return dataUrl;
     } catch (e) {
       return null;
+    }
+  }
+
+  /* ---------- Katalog Kalıcı Depolama (IndexedDB + localStorage + Opsiyonel Firebase & catalog-data.json) ---------- */
+  const DB_NAME = 'ReyhaniCatalogDB';
+  const STORE_NAME = 'catalogs';
+  const LS_KEY = 'reyhani_user_catalogs_v1';
+
+  function openCatalogDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('no-idb'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const idb = e.target.result;
+        if (!idb.objectStoreNames.contains(STORE_NAME)) {
+          idb.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getUserCatalogs() {
+    let localItems = [];
+    try {
+      const idb = await openCatalogDb();
+      localItems = await new Promise((resolve, reject) => {
+        const tx = idb.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) {
+      try { localItems = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch (_) { localItems = []; }
+    }
+
+    /* Firebase aktifse buluttaki katalogları da birleştir */
+    if (db) {
+      try {
+        const snap = await db.ref('studio_kataloglar').once('value');
+        const val = snap.val();
+        if (val) {
+          const map = new Map(localItems.map((x) => [x.id, x]));
+          Object.values(val).forEach((item) => { if (item && item.id && !map.has(item.id)) map.set(item.id, item); });
+          localItems = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
+      } catch (e) {}
+    }
+
+    /* Opsiyonel repo içi catalog-data.json desteği */
+    try {
+      const res = await fetch('catalog-data.json', { cache: 'no-cache' });
+      if (res.ok) {
+        const jsonList = await res.json();
+        if (Array.isArray(jsonList)) {
+          const map = new Map(localItems.map((x) => [x.id, x]));
+          jsonList.forEach((item) => { if (item && item.id && !map.has(item.id)) map.set(item.id, item); });
+          localItems = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
+      }
+    } catch (e) {}
+
+    return localItems;
+  }
+
+  async function saveUserCatalogItem(item) {
+    if (db) {
+      try { await db.ref('studio_kataloglar/' + item.id).set(item); } catch (e) {}
+    }
+    try {
+      const idb = await openCatalogDb();
+      await new Promise((resolve, reject) => {
+        const tx = idb.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch (e) {
+      try {
+        const list = JSON.parse(localStorage.getItem(LS_KEY) || '[]').filter((x) => x.id !== item.id);
+        list.unshift(item);
+        localStorage.setItem(LS_KEY, JSON.stringify(list));
+        return true;
+      } catch (_) { return false; }
+    }
+  }
+
+  async function removeUserCatalogItem(id) {
+    if (db) {
+      try { await db.ref('studio_kataloglar/' + id).remove(); } catch (e) {}
+    }
+    try {
+      const idb = await openCatalogDb();
+      await new Promise((resolve, reject) => {
+        const tx = idb.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch (e) {
+      try {
+        const list = JSON.parse(localStorage.getItem(LS_KEY) || '[]').filter((x) => x.id !== id);
+        localStorage.setItem(LS_KEY, JSON.stringify(list));
+        return true;
+      } catch (_) { return false; }
     }
   }
 
@@ -137,42 +307,105 @@
       return 'https://wa.me/' + AYARLAR.whatsapp + '?text=' + encodeURIComponent(metin);
     },
 
-    buildAiPrompt: (catId, sel) => {
-      lastContext = { catId: catId || null, sel: sel || {} };
-      const d = AI_DESC[catId] || {}, s = sel || {};
-      const parts = Object.keys(d).map(k => (d[k] && d[k][s[k]]) || '').filter(Boolean).join(', ');
-      return parts;
+    /* Katalog API */
+    getAllCatalogs: async () => {
+      const userItems = await getUserCatalogs();
+      const defaults = (typeof REYHANI_DEFAULT_CATALOG !== 'undefined') ? REYHANI_DEFAULT_CATALOG : [];
+      return userItems.concat(defaults);
     },
 
+    addCatalogItem: async ({ file, title, cat, spec, promptDesc, sistem, renk }) => {
+      const imageDataUrl = file ? await fileToResizedDataUrl(file, 512) : null;
+      const item = {
+        id: 'cat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        builtin: false,
+        cat: cat || 'balkon',
+        sistem: sistem || '',
+        renk: renk || '',
+        title: (title || 'Alüminyum Cam Balkon Çalışmamız').trim(),
+        spec: (spec || 'Özel Alüminyum Profil • Temperli Cam').trim(),
+        promptDesc: (promptDesc || spec || title || '').trim(),
+        imageDataUrl,
+        createdAt: Date.now()
+      };
+      const ok = await saveUserCatalogItem(item);
+      if (!ok) throw new Error('Katalog tarayıcı belleğine kaydedilemedi.');
+      return item;
+    },
+
+    exportCatalogsJson: async () => {
+      const all = await getUserCatalogs();
+      return JSON.stringify(all, null, 2);
+    },
+
+    importCatalogsJson: async (jsonText) => {
+      const list = JSON.parse(jsonText);
+      if (!Array.isArray(list)) throw new Error('Geçersiz katalog JSON formatı.');
+      let count = 0;
+      for (const item of list) {
+        if (item && item.title) {
+          if (!item.id) item.id = 'cat-' + Date.now() + '-' + count;
+          item.builtin = false;
+          await saveUserCatalogItem(item);
+          count++;
+        }
+      }
+      return count;
+    },
+
+    deleteCatalogItem: async (id) => removeUserCatalogItem(id),
+
+    fileToResizedDataUrl,
+
+    buildAiPrompt: (catId, sel, catalogItem) => {
+      lastContext = { catId: catId || null, sel: sel || {}, catalogItem: catalogItem || null };
+      const d = AI_DESC[catId] || {}, s = sel || {};
+      const baseParts = Object.keys(d).map(k => (d[k] && d[k][s[k]]) || '').filter(Boolean);
+      if (catalogItem && catalogItem.promptDesc) {
+        baseParts.push('Workmanship & profile style matching catalog model: ' + catalogItem.promptDesc);
+      }
+      return baseParts.join(', ');
+    },
+
+    /* KRİTİK DÜZELTME: Worker'ın beklediği düz #FF00FF (magenta) maskeli Image 0 görselini üretir */
     prepareAiInputs: (img, mask) => {
-      /* flux-2-dev tüm input görselleri <= 512x512 ister */
       const inScale = Math.min(1, 512 / Math.max(mask.width, mask.height));
       const w = Math.max(16, Math.round(mask.width * inScale));
       const h = Math.max(16, Math.round(mask.height * inScale));
 
       const c1 = document.createElement('canvas'); c1.width = w; c1.height = h;
-      c1.getContext('2d').drawImage(img, 0, 0, w, h);
+      const ctx1 = c1.getContext('2d', { willReadFrequently: true });
+      ctx1.drawImage(img, 0, 0, w, h);
 
-      /* Boyanan alan fotoğrafın üstüne düz macenta basılır (model ayrı maske okuyamaz) */
-      const mk = document.createElement('canvas'); mk.width = w; mk.height = h;
-      const mc = mk.getContext('2d');
-      mc.drawImage(mask, 0, 0, w, h);
-      const md = mc.getImageData(0, 0, w, h);
-      for (let i = 0; i < md.data.length; i += 4) {
-        const on = md.data[i + 3] > 60;
-        md.data[i] = 255; md.data[i + 1] = 0; md.data[i + 2] = 255; md.data[i + 3] = on ? 255 : 0;
+      const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+      const ctx2 = c2.getContext('2d', { willReadFrequently: true });
+      ctx2.drawImage(mask, 0, 0, w, h);
+
+      const imgData = ctx1.getImageData(0, 0, w, h);
+      const mData = ctx2.getImageData(0, 0, w, h);
+      const outMask = ctx2.createImageData(w, h);
+
+      for (let i = 0; i < mData.data.length; i += 4) {
+        const masked = mData.data[i + 3] > 20;
+        if (masked) {
+          imgData.data[i] = 255;
+          imgData.data[i + 1] = 0;
+          imgData.data[i + 2] = 255;
+          imgData.data[i + 3] = 255;
+        }
+        outMask.data[i] = outMask.data[i + 1] = outMask.data[i + 2] = masked ? 255 : 0;
+        outMask.data[i + 3] = 255;
       }
-      mc.putImageData(md, 0, 0);
-      c1.getContext('2d').drawImage(mk, 0, 0);
+      ctx1.putImageData(imgData, 0, 0);
+      ctx2.putImageData(outMask, 0, 0);
 
-      /* Çıktı boyutu orijinal en-boy oranında, 16'nın katı (256..1024 aralığı) */
       const outScale = Math.min(1, 1024 / Math.max(mask.width, mask.height));
       const outW = Math.max(256, Math.min(1024, Math.round((mask.width * outScale) / 16) * 16));
       const outH = Math.max(256, Math.min(1024, Math.round((mask.height * outScale) / 16) * 16));
 
       return {
         originalImageBase64: c1.toDataURL('image/png'),
-        maskImageBase64: null,
+        maskImageBase64: c2.toDataURL('image/png'),
         size: { w: outW, h: outH }
       };
     },
@@ -217,7 +450,6 @@
         const aiCtx = aiLayer.getContext('2d');
         aiCtx.drawImage(im, 0, 0, w, h);
 
-        /* Yumuşak kenarlı maske uygula */
         const softMask = document.createElement('canvas');
         softMask.width = w; softMask.height = h;
         const mCtx = softMask.getContext('2d');
@@ -240,6 +472,7 @@
     saveOffer: async (lead, est) => {
       const kayit = {
         musteriAdi: lead.ad, telefon: lead.tel, kategori: est.modulAd,
+        referansKatalog: lastContext.catalogItem ? lastContext.catalogItem.title : 'Standart',
         secimler: est.etiketler.map(x => x.grup + ': ' + x.ad).join(' | '),
         enCm: est.en, boyCm: est.boy, netMetrekare: est.netM2,
         tahminiFiyatAraligi: est.text, tarih: new Date().toISOString(), durum: 'Yeni Teklif'

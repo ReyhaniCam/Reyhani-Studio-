@@ -3,76 +3,257 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0C1626">
+<meta name="theme-color" content="#070D18">
 <title>Reyhani Cam | Dijital Tasarım &amp; Teklif Stüdyosu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="bg-grid" aria-hidden="true"></div>
+
 <header class="topbar">
-  <div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><strong>Reyhani Cam</strong><small>Dijital Tasarım &amp; Teklif Stüdyosu</small></div></div>
-  <ol class="stepper" id="stepper" aria-label="Adımlar">
-    <li data-s="1" class="on">Kategori</li>
-    <li data-s="2">Fotoğraf</li>
-    <li data-s="3">Ölçü</li>
-    <li data-s="4">Önizleme</li>
-  </ol>
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <line x1="9" y1="3" x2="9" y2="21"/>
+          <line x1="15" y1="3" x2="15" y2="21"/>
+        </svg>
+      </span>
+      <div>
+        <strong>Reyhani Cam</strong>
+        <small>Alüminyum &amp; Cam Tasarım Stüdyosu</small>
+      </div>
+    </div>
+
+    <ol class="stepper" id="stepper" aria-label="Adımlar">
+      <li data-s="1" class="on"><span>1</span>Kategori</li>
+      <li data-s="2"><span>2</span>Fotoğraf</li>
+      <li data-s="3"><span>3</span>Ölçü &amp; Sistem</li>
+      <li data-s="4"><span>4</span>Önizleme</li>
+    </ol>
+
+    <div class="top-actions">
+      <button class="btn-catalog-nav" id="openQuotesBtn" type="button" title="Kayıtlı Teklifler">
+        <span>Teklifler</span>
+        <em class="badge-count" id="quotesCountBadge">0</em>
+      </button>
+      <button class="btn-catalog-nav" id="openCatalogBtn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+        </svg>
+        <span>Kataloglarım</span>
+        <em class="badge-count" id="catalogCountBadge">4</em>
+      </button>
+    </div>
+  </div>
 </header>
 
 <main class="wrap">
 
   <!-- ADIM 1 -->
   <section class="step on" id="step1">
-    <span class="eyebrow">Ücretsiz · 1 dakikada · kayıt gerekmez</span>
-    <h1>Camınızı almadan önce <em>evinizde görün</em></h1>
-    <p class="lead">Fotoğrafınızı yükleyin, camın geleceği yeri boyayın; ölçünüze göre görsel önizleme ve tahmini bütçe anında hazır.</p>
+    <div class="hero-panel">
+      <div class="hero-copy">
+        <span class="eyebrow">AI Destekli Mimari Cam Simülasyonu</span>
+        <h1>Mekanınız için en doğru cam ve alüminyum sistemi tasarlayın</h1>
+        <p class="lead">Fotoğrafınızı yükleyin, uygulanacak alanı işaretleyin ve Reyhani Cam kataloglarındaki gerçek işçilikle mekanınızda nasıl duracağını saniyeler içinde görün.</p>
+      </div>
+      <div class="trust-strip">
+        <div class="trust-item"><b>8–10 mm Temperli</b><span>Avrupa normu güvenlik camı</span></div>
+        <div class="trust-item"><b>RAL 7016 / 9016</b><span>Elektrostatik alüminyum profil</span></div>
+        <div class="trust-item"><b>Birebir AI Önizleme</b><span>Katalog referanslı canlı render</span></div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h2>1. Uygulama Kategorisi Seçin</h2>
+      <span class="section-sub">Başlamak için bir ürün grubu seçin</span>
+    </div>
+
     <div class="cards" id="catCards">
-      <button class="card" data-cat="balkon"><span class="ico">🏢</span><b>Cam Balkon</b><small>Katlanır, sürme, çerçevesiz sistemler</small></button>
-      <button class="card" data-cat="ayna"><span class="ico">🪞</span><b>Dekoratif Ayna</b><small>Duvar, boy ve ışıklı aynalar</small></button>
-      <button class="card" data-cat="masa"><span class="ico">🍽️</span><b>Masa &amp; Sehpa Camı</b><small>Temperli, pahlı, ölçüye özel</small></button>
-      <button class="card" data-cat="vitrin"><span class="ico">🚪</span><b>Mağaza Vitrini &amp; Kapı</b><small>Vitrin camı, otomatik ve sürme kapı</small></button>
+      <button class="card" data-cat="balkon" type="button">
+        <div class="card-top">
+          <span class="ico-box" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="2" y="4" width="20" height="16" rx="2"/>
+              <line x1="7" y1="4" x2="7" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/>
+              <line x1="2" y1="16" x2="22" y2="16"/>
+            </svg>
+          </span>
+          <span class="pill">Popüler</span>
+        </div>
+        <b>Cam Balkon &amp; Alüminyum</b>
+        <small>Katlanır, ısıcamlı sürme, motorlu giyotin ve ahşap desen sistemler</small>
+        <div class="card-tags"><span>RAL 7016</span><span>Isıcamlı</span></div>
+      </button>
+
+      <button class="card" data-cat="ayna" type="button">
+        <div class="card-top">
+          <span class="ico-box" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="5" y="2" width="14" height="20" rx="7"/>
+              <path d="M9 8l3-3M9 13l6-6"/>
+            </svg>
+          </span>
+          <span class="pill">Özel Kesim</span>
+        </div>
+        <b>Dekoratif Ayna</b>
+        <small>Baklava dilim, bizoteli, rodajlı ve 3000K LED aydınlatmalı aynalar</small>
+        <div class="card-tags"><span>Flotal</span><span>LED</span></div>
+      </button>
+
+      <button class="card" data-cat="masa" type="button">
+        <div class="card-top">
+          <span class="ico-box" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <ellipse cx="12" cy="9" rx="9" ry="4"/>
+              <path d="M5 11v7M19 11v7M12 13v6"/>
+            </svg>
+          </span>
+          <span class="pill">Temperli</span>
+        </div>
+        <b>Masa &amp; Sehpa Camı</b>
+        <small>8–10 mm şeffaf veya füme, düz rodaj ve R20 radüs köşe işçiliği</small>
+        <div class="card-tags"><span>8-10 mm</span><span>Rodaj</span></div>
+      </button>
+
+      <button class="card" data-cat="vitrin" type="button">
+        <div class="card-top">
+          <span class="ico-box" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3" y="3" width="18" height="18" rx="1"/>
+              <rect x="8" y="8" width="8" height="13"/>
+              <line x1="14" y1="13" x2="14" y2="16"/>
+            </svg>
+          </span>
+          <span class="pill">Ticari</span>
+        </div>
+        <b>Mağaza Vitrini &amp; Kapı</b>
+        <small>10 mm temperli vitrin, 5+5 lamine güvenlik ve hidrolik cam kapılar</small>
+        <div class="card-tags"><span>Lamine</span><span>Paslanmaz</span></div>
+      </button>
+    </div>
+
+    <!-- Katalog Vitrini (Ana Sayfada) -->
+    <div class="catalog-showcase">
+      <div class="section-head">
+        <div>
+          <h2>Alüminyum Cam Balkon &amp; Referans Kataloglarımız</h2>
+          <span class="section-sub">Kendi yaptığınız çalışmaları yükleyin; yapay zeka tasarımınızı seçtiğiniz katalog işçiliğine göre çıkarsın.</span>
+        </div>
+        <button class="btn ghost sm" id="openCatalogFromStep1" type="button">+ Katalog Yükle</button>
+      </div>
+      <div class="catalog-grid" id="homeCatalogGrid"></div>
     </div>
   </section>
 
   <!-- ADIM 2 -->
   <section class="step" id="step2">
-    <h2>Fotoğrafı yükleyin ve camın geleceği alanı boyayın</h2>
-    <p class="lead">Parmağınızla veya fareyle, cam ya da aynanın gelmesini istediğiniz yeri mavi fırçayla boyayın.</p>
+    <div class="step-header">
+      <div>
+        <h2>Fotoğrafı yükleyin ve uygulanacak alanı işaretleyin</h2>
+        <p class="lead">Fırça ile boyayın, düz alanlar için <b>Dikdörtgen</b>, açılı/perspektif balkonlar için <b>Çokgen (Köşe)</b> aracını kullanın.</p>
+      </div>
+      <button class="btn ghost sm" id="loadSampleBtn" type="button">Örnek Balkon Yükle</button>
+    </div>
+
     <label class="upload" id="uploadBox">
       <input type="file" id="fileInput" accept="image/*">
-      <span><b>Fotoğraf seç</b> veya buraya sürükle</span>
+      <div class="upload-inner">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span><b>Fotoğraf seç</b> veya buraya sürükleyip bırak</span>
+        <small>JPG, PNG veya telefon kamerasından çekilmiş görseller desteklenir</small>
+      </div>
     </label>
+
     <div class="stage" id="stage" hidden>
       <canvas id="paintCanvas"></canvas>
+      <div class="stage-hud" id="maskCoverage">Alan: %0</div>
     </div>
+
     <div class="tools" id="tools" hidden>
-      <label class="range">Fırça Boyutu <output id="brushOut">30</output>
-        <input type="range" id="brushSize" min="6" max="100" value="30">
-      </label>
+      <div class="tool-modes" role="group" aria-label="Çizim Araçları">
+        <button class="mode-btn sel" id="toolBrush" type="button" data-tool="brush">🖌️ Fırça</button>
+        <button class="mode-btn" id="toolRect" type="button" data-tool="rect">▭ Dikdörtgen</button>
+        <button class="mode-btn" id="toolPoly" type="button" data-tool="poly">⬠ Çokgen</button>
+        <button class="mode-btn" id="toolEraser" type="button" data-tool="eraser">⌫ Silgi</button>
+        <button class="btn primary sm" id="polyFinishBtn" type="button" hidden>✓ Çokgeni Doldur</button>
+      </div>
+      <div class="tool-sliders">
+        <label class="range">Fırça <output id="brushOut">30</output>px
+          <input type="range" id="brushSize" min="6" max="100" value="30">
+        </label>
+        <label class="range">Görünürlük <output id="opacityOut">50</output>%
+          <input type="range" id="maskOpacity" min="20" max="90" value="50">
+        </label>
+      </div>
       <div class="tool-btns">
-        <button class="btn ghost" id="undoBtn" disabled>↶ Geri Al</button>
-        <button class="btn ghost" id="clearBtn" disabled>Temizle</button>
-        <button class="btn ghost" id="changePhoto" type="button">Fotoğrafı değiştir</button>
+        <button class="btn ghost sm" id="undoBtn" type="button" disabled>↶ Geri Al</button>
+        <button class="btn ghost sm" id="clearBtn" type="button" disabled>Temizle</button>
+        <button class="btn ghost sm" id="changePhoto" type="button">Fotoğraf Değiştir</button>
       </div>
     </div>
   </section>
 
   <!-- ADIM 3 -->
   <section class="step" id="step3">
-    <h2>Özelleştirme ve ölçü</h2>
+    <h2>Sistem, işçilik ve ölçü seçimi</h2>
     <p class="lead" id="catLabel"></p>
-    <div class="form">
-      <div id="optionGroups" class="groups"></div>
-      <div class="dims">
-        <label class="field"><span>En (cm)</span><input type="number" id="widthCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 120"></label>
-        <span class="times" aria-hidden="true">×</span>
-        <label class="field"><span>Boy (cm)</span><input type="number" id="heightCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 200"></label>
+
+    <div class="step3-layout">
+      <div class="form">
+        <!-- Referans Katalog Seçici -->
+        <div class="ref-picker-box">
+          <div class="ref-picker-head">
+            <div>
+              <strong>Referans Çalışma / Katalog Modeli</strong>
+              <small>AI tasarımı seçtiğiniz Reyhani Cam çalışmasının profil ve işçilik tarzına göre üretir.</small>
+            </div>
+            <label class="btn ghost sm upload-inline">
+              <input type="file" id="quickRefInput" accept="image/*" hidden>
+              + Özel Referans
+            </label>
+          </div>
+          <div class="ref-strip" id="step3CatalogList"></div>
+        </div>
+
+        <div id="optionGroups" class="groups"></div>
+
+        <div class="dims-block">
+          <div class="dims-presets" id="dimPresets"></div>
+          <div class="dims">
+            <label class="field"><span>En (cm)</span><input type="number" id="widthCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 300"></label>
+            <span class="times" aria-hidden="true">×</span>
+            <label class="field"><span>Boy (cm)</span><input type="number" id="heightCm" inputmode="decimal" min="10" max="1000" placeholder="örn. 220"></label>
+          </div>
+          <p class="hint" id="areaHint">Ölçüleri girdiğinizde alan hesaplanır.</p>
+        </div>
       </div>
-      <p class="hint" id="areaHint">Ölçüleri girdiğinizde alan hesaplanır.</p>
-      <div class="estimate" id="estimateBox" aria-live="polite"></div>
-      <div class="quota-box" id="quotaBox" hidden>
-        <p>Günlük ücretsiz tasarım limitinize ulaştınız. Detaylı keşif ve sınırsız çizim için WhatsApp üzerinden Reyhani Cam ile iletişime geçin.</p>
-        <a class="btn primary" id="quotaWa" href="#" target="_blank" rel="noopener">WhatsApp ile İletişime Geç</a>
-      </div>
+
+      <aside class="step3-aside">
+        <div class="estimate-card">
+          <span class="eyebrow">Anlık Ön Maliyet</span>
+          <div class="estimate" id="estimateBox" aria-live="polite">Ölçü bekleniyor…</div>
+          <ul class="estimate-notes">
+            <li>Fiyat aralığı ±%8 montaj toleransı içerir.</li>
+            <li>Kesin fiyat yerinde lazer ölçüm sonrası netleşir.</li>
+            <li>Seçili katalog referansı AI görseline aktarılır.</li>
+          </ul>
+        </div>
+
+        <div class="quota-box" id="quotaBox" hidden>
+          <p>Günlük ücretsiz tasarım limitinize ulaştınız. Detaylı keşif ve sınırsız çizim için WhatsApp üzerinden Reyhani Cam ile iletişime geçin.</p>
+          <a class="btn primary" id="quotaWa" href="#" target="_blank" rel="noopener">WhatsApp ile İletişime Geç</a>
+        </div>
+      </aside>
     </div>
   </section>
 
@@ -81,35 +262,172 @@
     <div class="loading" id="loading" hidden>
       <div class="spinner"></div>
       <p id="loadingText">Tasarımınız hazırlanıyor…</p>
+      <small>Katalog referansınız ve profil detayları uygulanıyor</small>
     </div>
+
     <div class="result" id="result" hidden>
-      <h2>Tasarımınız hazır</h2>
-      <div class="seg" id="viewSeg" hidden><button type="button" class="on" id="viewTech">Teknik Önizleme</button><button type="button" id="viewAi">AI Önizleme (deneysel)</button></div>
-      <div class="compare">
+      <div class="result-top">
+        <div>
+          <h2>Tasarımınız hazır</h2>
+          <div class="render-badge" id="renderBadge">Teknik &amp; AI Önizleme</div>
+        </div>
+        <div class="result-top-actions">
+          <div class="view-toggle" role="group" aria-label="Görünüm Modu">
+            <button class="mode-btn sel" id="viewSliderBtn" type="button">Kaydırıcı</button>
+            <button class="mode-btn" id="viewSideBtn" type="button">Yan Yana</button>
+          </div>
+          <button class="btn ghost sm" id="regenBtn" type="button">↻ Yeniden Üret</button>
+          <button class="btn ghost sm" id="downloadBtn" type="button">⬇ Görseli İndir</button>
+        </div>
+      </div>
+
+      <!-- Öncesi / Sonrası Kaydırıcı -->
+      <div class="slider-compare" id="sliderCompare">
+        <div class="slider-wrap" id="sliderWrap">
+          <canvas id="maskSliderCanvas"></canvas>
+          <div class="slider-before" id="sliderBefore">
+            <canvas id="origSliderCanvas"></canvas>
+          </div>
+          <div class="slider-divider" id="compareDivider" aria-hidden="true"><span>↔</span></div>
+          <span class="tag-lbl tag-left">Öncesi</span>
+          <span class="tag-lbl tag-right">Sonrası</span>
+        </div>
+        <input type="range" class="compare-range" id="compareRange" min="0" max="100" value="50" aria-label="Öncesi ve sonrası karşılaştırma kaydırıcısı">
+      </div>
+
+      <!-- Yan Yana Görünüm -->
+      <div class="compare" id="sideCompare" hidden>
         <figure><canvas id="origCanvas"></canvas><figcaption>Orijinal fotoğraf</figcaption></figure>
         <figure><canvas id="maskCanvas"></canvas><figcaption id="maskCaption">Cam uygulanmış alan</figcaption></figure>
       </div>
-      <ul class="summary" id="summary"></ul>
-      <p class="estimate-big" id="estimateText"></p>
-      <div class="lead-form">
-        <label class="field"><span>Adınız Soyadınız</span><input type="text" id="custName" autocomplete="name" placeholder="örn. Ayşe Yılmaz"></label>
-        <label class="field"><span>Telefon</span><input type="tel" id="custPhone" inputmode="tel" autocomplete="tel" placeholder="05xx xxx xx xx"></label>
+
+      <div class="result-grid">
+        <div class="result-card">
+          <h3>Teknik Özet</h3>
+          <ul class="summary" id="summary"></ul>
+          <p class="estimate-big" id="estimateText"></p>
+        </div>
+
+        <div class="result-card">
+          <h3>Ücretsiz Keşif &amp; Teklif Al</h3>
+          <div class="lead-form">
+            <label class="field"><span>Adınız Soyadınız</span><input type="text" id="custName" autocomplete="name" placeholder="örn. Ayşe Yılmaz"></label>
+            <label class="field"><span>Telefon</span><input type="tel" id="custPhone" inputmode="tel" autocomplete="tel" placeholder="05xx xxx xx xx"></label>
+          </div>
+          <div class="result-actions">
+            <button class="btn primary" id="waBtn" type="button">WhatsApp ile Teklif İste</button>
+            <button class="btn ghost" id="saveBtn" type="button">Sisteme Kaydet</button>
+            <button class="btn ghost" id="editBtn" type="button">Düzenle</button>
+          </div>
+          <p class="note">Bu bir ön görsel simülasyondur. Kesin fiyat için yerinde keşif yapılır.</p>
+        </div>
       </div>
-      <div class="result-actions">
-        <button class="btn primary" id="waBtn">WhatsApp ile Teklif İste</button>
-        <button class="btn ghost" id="saveBtn">Sisteme Kaydet</button>
-        <button class="btn ghost" id="editBtn">Düzenle</button>
-      </div>
-      <p class="note">Bu bir ön görsel simülasyondur. Kesin fiyat için yerinde keşif yapılır.</p>
     </div>
   </section>
 
 </main>
 
 <footer class="navbar">
-  <button class="btn ghost" id="backBtn" hidden>Geri</button>
-  <button class="btn primary" id="nextBtn" disabled>Devam</button>
+  <button class="btn ghost" id="backBtn" type="button" hidden>← Geri</button>
+  <button class="btn primary" id="nextBtn" type="button" disabled>Devam →</button>
 </footer>
+
+<!-- Katalog & Referans Yönetimi Modalı -->
+<div class="modal" id="catalogModal" hidden aria-modal="true" role="dialog" aria-labelledby="catalogModalTitle">
+  <div class="modal-backdrop" id="catalogBackdrop"></div>
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <div>
+        <h2 id="catalogModalTitle">Katalog &amp; Referans Çalışmalar</h2>
+        <p>Alüminyum cam balkon ve diğer uygulamalarınızın fotoğraflarını tekli veya toplu yükleyin; yapay zeka tasarımını bu çalışmalara göre üretsin.</p>
+      </div>
+      <div class="modal-head-actions">
+        <button class="btn ghost sm" id="exportCatalogBtn" type="button">Dışa Aktar (JSON)</button>
+        <label class="btn ghost sm upload-inline">
+          <input type="file" id="importCatalogInput" accept=".json,application/json" hidden>
+          İçe Aktar
+        </label>
+        <button class="btn ghost sm" id="closeCatalogBtn" type="button" aria-label="Kapat">✕</button>
+      </div>
+    </div>
+
+    <div class="modal-body">
+      <form class="cat-upload-form" id="catUploadForm">
+        <h3>Yeni Katalog / Çalışma Ekle (Çoklu Fotoğraf Destekli)</h3>
+        <div class="cat-form-grid">
+          <label class="cat-file-drop" id="catFileDrop">
+            <input type="file" id="catFileInput" accept="image/*" multiple>
+            <img id="catPreviewImg" alt="Önizleme" hidden>
+            <span id="catFileLabel"><b>Fotoğraf(lar) Seç</b><br>Alüminyum Cam Balkon vb. (Çoklu seçim yapabilirsiniz)</span>
+          </label>
+          <div class="cat-form-fields">
+            <label class="field">
+              <span>Çalışma / Katalog Adı</span>
+              <input type="text" id="catTitleInput" required placeholder="örn. Antrasit Katlanır Cam Balkon - İzmir">
+            </label>
+            <div class="cat-form-row">
+              <label class="field">
+                <span>Kategori</span>
+                <select id="catCategorySelect">
+                  <option value="balkon">Cam Balkon &amp; Alüminyum</option>
+                  <option value="ayna">Dekoratif Ayna</option>
+                  <option value="masa">Masa &amp; Sehpa Camı</option>
+                  <option value="vitrin">Mağaza Vitrini &amp; Kapı</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Alüminyum Sistem &amp; Profil</span>
+                <select id="catSistemSelect">
+                  <option value="katlanir-antrasit">Katlanır – Antrasit (RAL 7016)</option>
+                  <option value="katlanir-beyaz">Katlanır – Beyaz (RAL 9016)</option>
+                  <option value="surme-antrasit">Sürme Sistem – Antrasit</option>
+                  <option value="giyotin-antrasit">Motorlu Giyotin Sistem</option>
+                  <option value="ahsap">Ahşap Desen Alüminyum</option>
+                </select>
+              </label>
+            </div>
+            <div class="cat-form-row">
+              <label class="field">
+                <span>Kısa Teknik Özellik</span>
+                <input type="text" id="catSpecInput" placeholder="örn. RAL 7016 • 8mm Füme • 35mm Baza">
+              </label>
+              <label class="field">
+                <span>AI Tasarım Yönergesi (Profil / İşçilik Detayı)</span>
+                <input type="text" id="catPromptInput" placeholder="örn. Slim anthracite aluminum tracks, 8mm smoked glass, H-seals">
+              </label>
+            </div>
+            <button class="btn primary" id="catSaveBtn" type="submit">Kataloğa Kaydet</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="cat-filter-bar">
+        <button class="mode-btn sel cat-filter" type="button" data-f="all">Tümü</button>
+        <button class="mode-btn cat-filter" type="button" data-f="balkon">Cam Balkon</button>
+        <button class="mode-btn cat-filter" type="button" data-f="ayna">Ayna</button>
+        <button class="mode-btn cat-filter" type="button" data-f="masa">Masa Camı</button>
+        <button class="mode-btn cat-filter" type="button" data-f="vitrin">Vitrin &amp; Kapı</button>
+      </div>
+
+      <div class="catalog-grid" id="catalogModalGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Kayıtlı Teklifler Modalı -->
+<div class="modal" id="quotesModal" hidden aria-modal="true" role="dialog" aria-labelledby="quotesModalTitle">
+  <div class="modal-backdrop" id="quotesBackdrop"></div>
+  <div class="modal-dialog modal-sm">
+    <div class="modal-head">
+      <div>
+        <h2 id="quotesModalTitle">Kayıtlı Teklifler</h2>
+        <p>Bu cihazda oluşturulan son teklif kayıtları</p>
+      </div>
+      <button class="btn ghost sm" id="closeQuotesBtn" type="button" aria-label="Kapat">✕</button>
+    </div>
+    <div class="modal-body" id="quotesModalBody"></div>
+  </div>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
