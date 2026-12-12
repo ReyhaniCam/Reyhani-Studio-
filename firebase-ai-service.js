@@ -140,7 +140,8 @@
     buildAiPrompt: (catId, sel) => {
       lastContext = { catId: catId || null, sel: sel || {} };
       const d = AI_DESC[catId] || {}, s = sel || {};
-      return Object.keys(d).map(k => (d[k] && d[k][s[k]]) || '').filter(Boolean).join(', ');
+      const parts = Object.keys(d).map(k => (d[k] && d[k][s[k]]) || '').filter(Boolean).join(', ');
+      return parts;
     },
 
     prepareAiInputs: (img, mask) => {
@@ -152,17 +153,17 @@
       const c1 = document.createElement('canvas'); c1.width = w; c1.height = h;
       c1.getContext('2d').drawImage(img, 0, 0, w, h);
 
-      const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
-      const ctx2 = c2.getContext('2d');
-      ctx2.drawImage(mask, 0, 0, w, h);
-      const mData = ctx2.getImageData(0, 0, w, h);
-      const out = ctx2.createImageData(w, h);
-      for (let i = 0; i < mData.data.length; i += 4) {
-        const isWhite = mData.data[i + 3] > 20;
-        out.data[i] = out.data[i + 1] = out.data[i + 2] = isWhite ? 255 : 0;
-        out.data[i + 3] = 255;
+      /* Boyanan alan fotoğrafın üstüne düz macenta basılır (model ayrı maske okuyamaz) */
+      const mk = document.createElement('canvas'); mk.width = w; mk.height = h;
+      const mc = mk.getContext('2d');
+      mc.drawImage(mask, 0, 0, w, h);
+      const md = mc.getImageData(0, 0, w, h);
+      for (let i = 0; i < md.data.length; i += 4) {
+        const on = md.data[i + 3] > 60;
+        md.data[i] = 255; md.data[i + 1] = 0; md.data[i + 2] = 255; md.data[i + 3] = on ? 255 : 0;
       }
-      ctx2.putImageData(out, 0, 0);
+      mc.putImageData(md, 0, 0);
+      c1.getContext('2d').drawImage(mk, 0, 0);
 
       /* Çıktı boyutu orijinal en-boy oranında, 16'nın katı (256..1024 aralığı) */
       const outScale = Math.min(1, 1024 / Math.max(mask.width, mask.height));
@@ -170,8 +171,8 @@
       const outH = Math.max(256, Math.min(1024, Math.round((mask.height * outScale) / 16) * 16));
 
       return {
-        originalImageBase64: c1.toDataURL('image/jpeg', 0.9),
-        maskImageBase64: c2.toDataURL('image/png'),
+        originalImageBase64: c1.toDataURL('image/png'),
+        maskImageBase64: null,
         size: { w: outW, h: outH }
       };
     },
