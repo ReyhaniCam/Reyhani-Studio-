@@ -29,17 +29,26 @@
     hasPaint: false,
     brush: 30,
     opacity: 0.5,
-    tool: 'brush', // 'brush' | 'rect' | 'poly' | 'eraser'
+    tool: '3d-flat', // '3d-flat' | '3d-l' | 'poly' | 'magic' | 'rect' | 'brush' | 'eraser'
+    quads: null,
     sel: {},
     catalogs: [],
     selectedCatalog: null,
-    modalFilter: 'all'
+    modalFilter: 'all',
+    cadPanels: 0,
+    cadRailMm: 35,
+    cadFold: 0,
+    cadGloss: 70,
+    cadDims: true,
+    cadLeftCm: 180,
+    cadRightCm: 120,
+    cadTopo: 'I'
   };
   let img = null;
   const MAX_W = 1280, MAX_UNDO = 25;
   const view = $('paintCanvas'), vctx = view.getContext('2d');
   const mask = document.createElement('canvas'), mctx = mask.getContext('2d', { willReadFrequently: true });
-  let undoStack = [], drawing = false, last = null, rectStart = null, rectCurrent = null, polyPoints = [];
+  let undoStack = [], drawing = false, last = null, rectStart = null, rectCurrent = null, polyPoints = [], polyHover = null, dragCornerIdx = -1, corners3d = [];
 
   /* ---------- Adım gezintisi ---------- */
   function go(n) {
@@ -54,6 +63,7 @@
     $('nextBtn').hidden = n === 4;
     $('nextBtn').textContent = n === 3 ? 'Tasarımı Oluştur →' : 'Devam →';
     if (n === 3) renderStep3Catalogs();
+    if (n === 2 || n === 4) { syncThreeStudio(); setTimeout(() => window.ThreeStudio && ThreeStudio.resizeAll(), 60); }
     updateNext();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -133,6 +143,7 @@
       presetsEl.querySelectorAll('.preset-btn').forEach((btn) => btn.addEventListener('click', () => {
         $('widthCm').value = btn.dataset.en;
         $('heightCm').value = btn.dataset.boy;
+        syncCadFromStep3();
         areaHint();
         updateNext();
       }));
@@ -142,6 +153,7 @@
       applyCatalogDefaultsToStep3(S.selectedCatalog);
     }
     renderStep3Catalogs();
+    syncCadFromStep3();
     areaHint();
   }
 
@@ -150,6 +162,7 @@
     const e = S.est = calculateEstimate(S.cat, +$('widthCm').value, +$('heightCm').value, S.sel);
     $('estimateBox').textContent = e.ok ? e.text : 'Ölçüleri girdiğinizde tahmini bütçe hesaplanır.';
     if (e.ok && e.tint) S.color = COLORS.find((k) => k.id === e.tint) || S.color;
+    syncThreeStudio();
   }
   function areaHint() {
     const w = +$('widthCm').value, h = +$('heightCm').value;
@@ -158,7 +171,7 @@
       : 'Ölçüleri girdiğinizde alan hesaplanır.';
     updateEstimate();
   }
-  ['widthCm', 'heightCm'].forEach((id) => $(id).addEventListener('input', () => { areaHint(); updateNext(); }));
+  ['widthCm', 'heightCm'].forEach((id) => $(id).addEventListener('input', () => { syncCadFromStep3(); areaHint(); updateNext(); }));
 
   /* ---------- Katalog Vitrini, Seçimi & Toplu Yükleme ---------- */
   function builtinThumbSvg(item) {
@@ -415,7 +428,7 @@
   /* ---------- Adım 2: Fotoğraf yükleme & Örnek Balkon ---------- */
   const box = $('uploadBox');
   $('fileInput').addEventListener('change', (e) => loadFile(e.target.files[0]));
-  $('changePhoto').addEventListener('click', () => { $('stage').hidden = $('tools').hidden = true; box.hidden = false; $('fileInput').value = ''; });
+  $('changePhoto').addEventListener('click', () => { $('stage').hidden = $('tools').hidden = true; if (window.ThreeStudio && img) ThreeStudio.setPhotoBg(null, false); box.hidden = false; $('fileInput').value = ''; });
   ['dragenter', 'dragover'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.add('drag'); }));
   ['dragleave', 'drop'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.remove('drag'); }));
   box.addEventListener('drop', (e) => loadFile(e.dataTransfer.files[0]));
@@ -426,9 +439,12 @@
     const w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
     view.width = mask.width = w; view.height = mask.height = h;
     mctx.clearRect(0, 0, w, h);
-    undoStack = []; polyPoints = []; $('polyFinishBtn').hidden = true;
+    undoStack = []; polyPoints = []; S.quads = null; $('polyFinishBtn').hidden = true;
+    if (S.tool === '3d-flat' || S.tool === '3d-l') init3dCorners(S.tool);
     S.hasPaint = false; S.hasImage = true;
-    box.hidden = true; $('stage').hidden = $('tools').hidden = false;
+    box.hidden = true; $('stage').hidden = $('tools').hidden = $('cadPanel').hidden = false;
+    if ($('threePhotoBgChk') && $('threePhotoBgChk').checked && window.ThreeStudio) ThreeStudio.setPhotoBg(img, true);
+    syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
   }
 
@@ -469,7 +485,16 @@
       polyPoints = [];
       $('polyFinishBtn').hidden = true;
       document.querySelectorAll('.tool-modes .mode-btn').forEach((x) => x.classList.toggle('sel', x === b));
-      if (S.tool === 'poly') toast('Balkonun 4 köşesine sırayla tıklayın, sonra "Çokgeni Doldur"a basın.');
+      if (S.tool === '3d-flat' || S.tool === '3d-l') {
+        S.cadTopo = S.tool === '3d-l' ? 'L' : 'I';
+        document.querySelectorAll('.topo-btn').forEach((t) => t.classList.toggle('sel', t.dataset.topo === S.cadTopo));
+        init3dCorners(S.tool);
+        toast(S.tool === '3d-l' ? '6 beyaz köşe noktasını L-balkon köşelerine sürükleyin.' : '4 beyaz köşe noktasını balkon köşelerine sürükleyin.');
+      } else {
+        S.quads = null;
+        if (S.tool === 'poly') toast('Balkonun köşelerine sırayla tıklayın, sonra "Alanı Kapat"a basın.');
+      }
+      syncCadPanelUI();
       render();
     });
   });
@@ -494,9 +519,334 @@
   }
   $('polyFinishBtn').addEventListener('click', commitPolygon);
 
+  /* ---------- 3B Perspektif Balkon Motoru (4 Köşe Düz / 6 Köşe L-Balkon) ---------- */
+  function bilerp(tl, tr, br, bl, u, v) {
+    const x = (1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x + u * v * br.x + (1 - u) * v * bl.x;
+    const y = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y + u * v * br.y + (1 - u) * v * bl.y;
+    return { x, y };
+  }
+
+  function init3dCorners(mode) {
+    if (!img) return;
+    const w = view.width, h = view.height;
+    if (mode === '3d-l') {
+      corners3d = [
+        { x: w * 0.22, y: h * 0.30, lbl: 'Sol Üst' },
+        { x: w * 0.54, y: h * 0.22, lbl: 'Köşe Üst' },
+        { x: w * 0.78, y: h * 0.34, lbl: 'Sağ Üst' },
+        { x: w * 0.78, y: h * 0.68, lbl: 'Sağ Alt' },
+        { x: w * 0.54, y: h * 0.64, lbl: 'Köşe Alt' },
+        { x: w * 0.22, y: h * 0.68, lbl: 'Sol Alt' }
+      ];
+    } else {
+      corners3d = [
+        { x: w * 0.20, y: h * 0.25, lbl: 'Sol Üst' },
+        { x: w * 0.80, y: h * 0.25, lbl: 'Sağ Üst' },
+        { x: w * 0.80, y: h * 0.72, lbl: 'Sağ Alt' },
+        { x: w * 0.20, y: h * 0.72, lbl: 'Sol Alt' }
+      ];
+    }
+    sync3dMask();
+  }
+
+  function get3dQuads() {
+    if (corners3d.length === 4) {
+      return [[corners3d[0], corners3d[1], corners3d[2], corners3d[3]]];
+    }
+    if (corners3d.length === 6) {
+      return [
+        [corners3d[0], corners3d[1], corners3d[4], corners3d[5]],
+        [corners3d[1], corners3d[2], corners3d[3], corners3d[4]]
+      ];
+    }
+    return [];
+  }
+
+  function sync3dMask() {
+    const quads = get3dQuads();
+    S.quads = quads;
+    mctx.clearRect(0, 0, mask.width, mask.height);
+    mctx.save();
+    mctx.fillStyle = '#1E90FF';
+    quads.forEach(([tl, tr, br, bl]) => {
+      mctx.beginPath();
+      mctx.moveTo(tl.x, tl.y);
+      mctx.lineTo(tr.x, tr.y);
+      mctx.lineTo(br.x, br.y);
+      mctx.lineTo(bl.x, bl.y);
+      mctx.closePath();
+      mctx.fill();
+    });
+    mctx.restore();
+    S.hasPaint = quads.length > 0;
+    updateCoverage();
+    syncButtons();
+    updateNext();
+  }
+
+  function getEffectivePanelCounts(quadCount) {
+    const sistem = S.sel.sistem || 'katlanir-antrasit';
+    const enCm = +($('widthCm') && $('widthCm').value) || 300;
+    const total = S.cadPanels > 0
+      ? S.cadPanels
+      : Math.max(2, Math.min(14, Math.round(enCm / (sistem === 'surme-antrasit' ? 85 : 60))));
+    if (quadCount === 2) {
+      const lCm = Math.max(30, S.cadLeftCm || 180);
+      const rCm = Math.max(30, S.cadRightCm || 120);
+      const ratio = lCm / (lCm + rCm);
+      const p0 = total >= 2 ? Math.max(1, Math.min(total - 1, Math.round(total * ratio))) : 1;
+      const p1 = Math.max(1, total - p0);
+      return [p0, p1];
+    }
+    return [total];
+  }
+
+  function draw3dQuad(ctx, tl, tr, br, bl, panels, st, sistem, isLivePreview) {
+    const [R, G, B] = S.color.rgb;
+    const isMirror = S.cat === 'ayna';
+    const isSurme = sistem === 'surme-antrasit';
+    const isGiyotin = sistem === 'giyotin-antrasit';
+    const glossK = (S.cadGloss || 70) / 70;
+    const foldFrac = Math.max(0, Math.min(1, (S.cadFold || 0) / 100));
+    const railV = 0.04 + ((S.cadRailMm || 35) - 20) * 0.0012;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y); ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y);
+    ctx.closePath();
+    ctx.clip();
+
+    /* Açılma Simülasyonu: Cam alanı daralır (kanatlar kenara toplanır veya giyotin aşağı iner) */
+    const glassU0 = 0;
+    const glassU1 = (!isGiyotin && (S.cat === 'balkon' || S.cat === 'vitrin' || isLivePreview)) ? (1 - foldFrac * 0.82) : 1;
+    const glassV0 = (isGiyotin && (S.cat === 'balkon' || isLivePreview)) ? (foldFrac * 0.55) : 0;
+    const glassV1 = 1;
+
+    const gTL = bilerp(tl, tr, br, bl, glassU0, glassV0);
+    const gTR = bilerp(tl, tr, br, bl, glassU1, glassV0);
+    const gBR = bilerp(tl, tr, br, bl, glassU1, glassV1);
+    const gBL = bilerp(tl, tr, br, bl, glassU0, glassV1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(gTL.x, gTL.y); ctx.lineTo(gTR.x, gTR.y); ctx.lineTo(gBR.x, gBR.y); ctx.lineTo(gBL.x, gBL.y);
+    ctx.closePath();
+    ctx.clip();
+
+    /* 1. Cam Yüzeyi */
+    ctx.fillStyle = 'rgba(' + R + ',' + G + ',' + B + ',' + (isLivePreview ? Math.max(0.32, S.color.a) : (isMirror ? Math.max(0.45, S.color.a + 0.12) : S.color.a)) + ')';
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+    /* 2. Çapraz Mimari Cam Yansıması (Parlaklık Kontrollü) */
+    const minX = Math.min(gTL.x, gTR.x, gBR.x, gBL.x), maxX = Math.max(gTL.x, gTR.x, gBR.x, gBL.x);
+    const minY = Math.min(gTL.y, gTR.y, gBR.y, gBL.y), maxY = Math.max(gTL.y, gTR.y, gBR.y, gBL.y);
+    const refl = ctx.createLinearGradient(minX, minY, maxX, maxY);
+    refl.addColorStop(0, 'rgba(255,255,255,' + Math.min(0.65, 0.30 * glossK).toFixed(2) + ')');
+    refl.addColorStop(0.32, 'rgba(255,255,255,' + Math.min(0.25, 0.04 * glossK).toFixed(2) + ')');
+    refl.addColorStop(0.58, 'rgba(255,255,255,' + Math.min(0.55, 0.22 * glossK).toFixed(2) + ')');
+    refl.addColorStop(1, 'rgba(255,255,255,' + Math.min(0.30, 0.06 * glossK).toFixed(2) + ')');
+    ctx.fillStyle = refl;
+    ctx.fillRect(minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY));
+
+    /* 3. Perspektif Dikey Kanatlar / Giyotin Yatay Kanatlar */
+    if (S.cat === 'balkon' || S.cat === 'vitrin' || isLivePreview) {
+      if (isGiyotin) {
+        for (let r = 1; r <= 2; r++) {
+          const rv = glassV0 + (glassV1 - glassV0) * (r / 3);
+          const p0 = bilerp(tl, tr, br, bl, 0, rv);
+          const p1 = bilerp(tl, tr, br, bl, 1, rv);
+          ctx.strokeStyle = st.fill; ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+          ctx.strokeStyle = st.hi; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y - 2); ctx.lineTo(p1.x, p1.y - 2); ctx.stroke();
+        }
+      } else {
+        for (let i = 1; i < panels; i++) {
+          const u = glassU1 * (i / panels);
+          const pTop = bilerp(tl, tr, br, bl, u, railV * 0.9);
+          const pBot = bilerp(tl, tr, br, bl, u, 1 - railV * 0.9);
+          if (isSurme) {
+            ctx.strokeStyle = st.fill; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
+            ctx.strokeStyle = st.hi; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(pTop.x - 1, pTop.y); ctx.lineTo(pBot.x - 1, pBot.y); ctx.stroke();
+          } else {
+            ctx.strokeStyle = 'rgba(220,245,255,0.58)'; ctx.lineWidth = 3.5;
+            ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,255,255,0.88)'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
+          }
+        }
+        if (foldFrac > 0.05) {
+          const pEdgeTop = bilerp(tl, tr, br, bl, glassU1, railV * 0.9);
+          const pEdgeBot = bilerp(tl, tr, br, bl, glassU1, 1 - railV * 0.9);
+          ctx.strokeStyle = st.fill; ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.moveTo(pEdgeTop.x, pEdgeTop.y); ctx.lineTo(pEdgeBot.x, pEdgeBot.y); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+
+    /* 4. 3B Üst ve Alt Alüminyum Baza Profilleri (Ray boyunca tam) */
+    if (S.cat === 'balkon' || S.cat === 'vitrin' || isLivePreview) {
+      const tL1 = bilerp(tl, tr, br, bl, 0, railV), tR1 = bilerp(tl, tr, br, bl, 1, railV);
+      const bL0 = bilerp(tl, tr, br, bl, 0, 1 - railV), bR0 = bilerp(tl, tr, br, bl, 1, 1 - railV);
+
+      const drawPolyRail = (a, b, c, d) => {
+        const g = ctx.createLinearGradient(a.x, a.y, d.x, d.y);
+        g.addColorStop(0, st.hi); g.addColorStop(0.4, st.fill); g.addColorStop(1, st.sh);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+      };
+      drawPolyRail(tl, tr, tR1, tL1);
+      drawPolyRail(bL0, bR0, br, bl);
+    }
+
+    ctx.restore();
+  }
+
+  function draw3dDimensions(ctx, quads, panelCounts, rScale) {
+    if (!S.cadDims || !quads || !quads.length) return;
+    const enCm = +($('widthCm') && $('widthCm').value) || 300;
+    const boyCm = +($('heightCm') && $('heightCm').value) || 220;
+
+    const drawDimLine = (p1, p2, nx, ny, label) => {
+      const off = 18 * rScale;
+      const a = { x: p1.x + nx * off, y: p1.y + ny * off };
+      const b = { x: p2.x + nx * off, y: p2.y + ny * off };
+      ctx.save();
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.8 * rScale;
+      ctx.setLineDash([5 * rScale, 3 * rScale]);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y); ctx.lineTo(a.x, a.y);
+      ctx.moveTo(p2.x, p2.y); ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const fs = Math.round(12 * rScale);
+      ctx.font = '700 ' + fs + 'px "Plus Jakarta Sans", sans-serif';
+      const tw = ctx.measureText(label).width;
+      const pw = tw + 12 * rScale, ph = fs + 8 * rScale;
+      ctx.fillStyle = 'rgba(7, 13, 24, 0.88)';
+      ctx.strokeStyle = 'rgba(92, 200, 242, 0.75)';
+      ctx.lineWidth = 1.2 * rScale;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(mx - pw / 2, my - ph / 2, pw, ph, 5 * rScale) : ctx.rect(mx - pw / 2, my - ph / 2, pw, ph);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#E2F4FF';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, mx, my);
+      ctx.restore();
+    };
+
+    quads.forEach(([tl, tr, br, bl], idx) => {
+      const dx = tr.x - tl.x, dy = tr.y - tl.y;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = dy / len, ny = -dx / len; // dışarı (yukarı) normal
+      const lbl = quads.length === 2
+        ? (idx === 0 ? 'Sol: ' + S.cadLeftCm + ' cm (' + panelCounts[0] + ' Kanat)' : 'Sağ: ' + S.cadRightCm + ' cm (' + panelCounts[1] + ' Kanat)')
+        : 'En: ' + enCm + ' cm (' + panelCounts[0] + ' Kanat)';
+      drawDimLine(tl, tr, nx, ny, lbl);
+
+      if (idx === 0) {
+        const vdx = bl.x - tl.x, vdy = bl.y - tl.y;
+        const vlen = Math.max(1, Math.hypot(vdx, vdy));
+        const vnx = -vdy / vlen, vny = vdx / vlen;
+        drawDimLine(tl, bl, vnx, vny, 'Boy: ' + boyCm + ' cm');
+      }
+    });
+  }
+
+  /* ---------- Akıllı Alan Seçici (Flood-Fill) ---------- */
+  function floodFillMagic(startPt) {
+    const w = mask.width, h = mask.height;
+    const sx = Math.max(0, Math.min(w - 1, Math.round(startPt.x)));
+    const sy = Math.max(0, Math.min(h - 1, Math.round(startPt.y)));
+
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.drawImage(img, 0, 0, w, h);
+    const src = tctx.getImageData(0, 0, w, h).data;
+    const mImg = mctx.getImageData(0, 0, w, h);
+    const dst = mImg.data;
+
+    const i0 = (sy * w + sx) * 4;
+    const r0 = src[i0], g0 = src[i0 + 1], b0 = src[i0 + 2];
+    const tol = Math.max(18, Math.min(85, S.brush * 1.1));
+    const tolSq = tol * tol * 3;
+
+    const visited = new Uint8Array(w * h);
+    const stack = [sx, sy];
+    visited[sy * w + sx] = 1;
+
+    while (stack.length) {
+      const y = stack.pop();
+      const x = stack.pop();
+      const idx = (y * w + x) * 4;
+      dst[idx] = 30; dst[idx + 1] = 144; dst[idx + 2] = 255; dst[idx + 3] = 255;
+
+      const neighbors = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
+      for (let n = 0; n < 4; n++) {
+        const nx = neighbors[n][0], ny = neighbors[n][1];
+        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+        const pIdx = ny * w + nx;
+        if (visited[pIdx]) continue;
+        const cIdx = pIdx * 4;
+        const dr = src[cIdx] - r0, dg = src[cIdx + 1] - g0, db = src[cIdx + 2] - b0;
+        if (dr * dr + dg * dg + db * db <= tolSq) {
+          visited[pIdx] = 1;
+          stack.push(nx, ny);
+        }
+      }
+    }
+    mctx.putImageData(mImg, 0, 0);
+  }
+
   function render() {
     vctx.clearRect(0, 0, view.width, view.height);
     vctx.drawImage(img, 0, 0, view.width, view.height);
+
+    if ((S.tool === '3d-flat' || S.tool === '3d-l') && S.quads && S.quads.length) {
+      const sistem = S.sel.sistem || 'katlanir-antrasit';
+      const st = getProfileStyle(sistem);
+      const panelCounts = getEffectivePanelCounts(S.quads.length);
+
+      vctx.save();
+      vctx.globalAlpha = Math.max(0.45, S.opacity + 0.2);
+      S.quads.forEach(([tl, tr, br, bl], idx) => draw3dQuad(vctx, tl, tr, br, bl, panelCounts[idx] || panelCounts[0], st, sistem, true));
+      vctx.restore();
+
+      /* L-Balkon köşe dikmesi */
+      if (corners3d.length === 6) {
+        vctx.save();
+        vctx.strokeStyle = st.fill; vctx.lineWidth = 7;
+        vctx.beginPath(); vctx.moveTo(corners3d[1].x, corners3d[1].y); vctx.lineTo(corners3d[4].x, corners3d[4].y); vctx.stroke();
+        vctx.restore();
+      }
+
+      const rScale = Math.max(1, view.width / Math.max(300, view.getBoundingClientRect().width));
+      draw3dDimensions(vctx, S.quads, panelCounts, rScale);
+
+      /* Köşe tutamaçları */
+      const hr = 11 * rScale;
+      vctx.save();
+      corners3d.forEach((pt, idx) => {
+        vctx.beginPath(); vctx.arc(pt.x, pt.y, hr, 0, Math.PI * 2);
+        vctx.fillStyle = dragCornerIdx === idx ? '#34D399' : '#FFFFFF';
+        vctx.fill();
+        vctx.lineWidth = 3 * rScale;
+        vctx.strokeStyle = '#0EA5E9';
+        vctx.stroke();
+      });
+      vctx.restore();
+      return;
+    }
+
     vctx.globalAlpha = S.opacity;
     vctx.drawImage(mask, 0, 0);
     vctx.globalAlpha = 1;
@@ -524,6 +874,9 @@
       vctx.beginPath();
       vctx.moveTo(polyPoints[0].x, polyPoints[0].y);
       for (let i = 1; i < polyPoints.length; i++) vctx.lineTo(polyPoints[i].x, polyPoints[i].y);
+      if (polyHover && !drawing) {
+        vctx.lineTo(polyHover.x, polyHover.y);
+      }
       if (polyPoints.length >= 3) {
         vctx.closePath();
         vctx.fill();
@@ -558,6 +911,31 @@
     e.preventDefault();
     const p = pos(e);
 
+    if (S.tool === '3d-flat' || S.tool === '3d-l') {
+      const rScale = Math.max(1, view.width / Math.max(300, view.getBoundingClientRect().width));
+      const hitR = 26 * rScale;
+      let best = -1, bestD = hitR;
+      corners3d.forEach((pt, idx) => {
+        const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+        if (d < bestD) { bestD = d; best = idx; }
+      });
+      if (best !== -1) {
+        dragCornerIdx = best;
+        view.setPointerCapture(e.pointerId);
+        render();
+      }
+      return;
+    }
+
+    if (S.tool === 'magic') {
+      undoStack.push(mctx.getImageData(0, 0, mask.width, mask.height));
+      if (undoStack.length > MAX_UNDO) undoStack.shift();
+      floodFillMagic(p);
+      S.hasPaint = hasPixels();
+      render(); syncButtons(); updateCoverage(); updateNext();
+      return;
+    }
+
     if (S.tool === 'poly') {
       /* İlk noktaya yakınsa ve en az 3 nokta varsa otomatik kapat */
       if (polyPoints.length >= 3) {
@@ -587,6 +965,20 @@
   });
 
   view.addEventListener('pointermove', (e) => {
+    if ((S.tool === '3d-flat' || S.tool === '3d-l') && dragCornerIdx !== -1) {
+      e.preventDefault();
+      const p = pos(e);
+      corners3d[dragCornerIdx].x = Math.max(0, Math.min(view.width, p.x));
+      corners3d[dragCornerIdx].y = Math.max(0, Math.min(view.height, p.y));
+      sync3dMask();
+      render();
+      return;
+    }
+    if (S.tool === 'poly' && polyPoints.length && !drawing) {
+      polyHover = pos(e);
+      render();
+      return;
+    }
     if (!drawing) return;
     e.preventDefault();
     const p = pos(e);
@@ -599,6 +991,7 @@
   });
 
   const stop = () => {
+    if (dragCornerIdx !== -1) { dragCornerIdx = -1; render(); return; }
     if (!drawing) return;
     drawing = false;
     if (S.tool === 'rect' && rectStart && rectCurrent) {
@@ -647,6 +1040,148 @@
     polyPoints = []; $('polyFinishBtn').hidden = true;
     S.hasPaint = false; render(); syncButtons(); updateCoverage(); updateNext();
   });
+
+
+  /* ---------- Parametrik Boyutlandırma & 3B Bölüm Kontrolleri ---------- */
+
+  function syncThreeStudio() {
+    if (typeof window.ThreeStudio === 'undefined') return;
+    const counts = getEffectivePanelCounts(S.cadTopo === 'L' ? 2 : 1);
+    window.ThreeStudio.sync({
+      enCm: +($('widthCm') && $('widthCm').value) || 300,
+      boyCm: +($('heightCm') && $('heightCm').value) || 220,
+      leftCm: S.cadLeftCm,
+      rightCm: S.cadRightCm,
+      topo: S.cadTopo,
+      panelCounts: counts,
+      railMm: S.cadRailMm,
+      fold: S.cadFold,
+      gloss: S.cadGloss,
+      sistem: S.sel.sistem || 'katlanir-antrasit',
+      colorId: S.color ? S.color.id : 'seffaf',
+      showDims: S.cadDims
+    });
+  }
+
+  document.querySelectorAll('.topo-btn').forEach((b) => b.addEventListener('click', () => {
+    S.cadTopo = b.dataset.topo;
+    document.querySelectorAll('.topo-btn').forEach((x) => x.classList.toggle('sel', x === b));
+    if (S.cadTopo === 'L' && S.tool === '3d-flat' && img) {
+      S.tool = '3d-l';
+      document.querySelectorAll('.tool-modes .mode-btn').forEach((x) => x.classList.toggle('sel', x.dataset.tool === '3d-l'));
+      init3dCorners('3d-l');
+      render();
+    } else if (S.cadTopo === 'I' && S.tool === '3d-l' && img) {
+      S.tool = '3d-flat';
+      document.querySelectorAll('.tool-modes .mode-btn').forEach((x) => x.classList.toggle('sel', x.dataset.tool === '3d-flat'));
+      init3dCorners('3d-flat');
+      render();
+    }
+    syncCadPanelUI();
+  }));
+
+  document.querySelectorAll('.cam-btn').forEach((b) => b.addEventListener('click', () => {
+    if (!window.ThreeStudio) return;
+    const active = window.ThreeStudio.setCamera(+b.dataset.vp, b.dataset.cam);
+    if (b.dataset.cam === 'auto') b.classList.toggle('sel', active);
+  }));
+
+  if ($('threePhotoBgChk')) {
+    $('threePhotoBgChk').addEventListener('change', (e) => {
+      if (!img && e.target.checked) {
+        e.target.checked = false;
+        toast('Önce bir balkon fotoğrafı yükleyin.');
+        return;
+      }
+      if (window.ThreeStudio) window.ThreeStudio.setPhotoBg(img, e.target.checked);
+    });
+  }
+
+  if ($('threeFold4')) {
+    $('threeFold4').addEventListener('input', (e) => {
+      S.cadFold = +e.target.value;
+      syncCadPanelUI();
+    });
+  }
+
+  function syncCadPanelUI() {
+    if (!$('cadPanel')) return;
+    const en = Math.max(10, +$('widthCm').value || 300);
+    const boy = Math.max(10, +$('heightCm').value || 220);
+    $('cadWidthRange').value = Math.min(800, Math.max(60, en));
+    $('cadWidthNum').value = en;
+    $('cadWidthOut').textContent = en + ' cm';
+    $('cadHeightRange').value = Math.min(400, Math.max(60, boy));
+    $('cadHeightNum').value = boy;
+    $('cadHeightOut').textContent = boy + ' cm';
+
+    const counts = getEffectivePanelCounts(S.tool === '3d-l' ? 2 : 1);
+    const totalP = counts.reduce((a, b) => a + b, 0);
+    $('cadPanelsRange').value = S.cadPanels;
+    $('cadPanelsOut').textContent = S.cadPanels === 0 ? 'Oto (' + totalP + ' Kanat)' : S.cadPanels + ' Kanat';
+    $('cadRailRange').value = S.cadRailMm;
+    $('cadRailOut').textContent = S.cadRailMm + ' mm';
+    $('cadFoldRange').value = S.cadFold;
+    $('cadFoldOut').textContent = S.cadFold === 0 ? '%0 (Kapalı)' : '%' + S.cadFold + ' Açık';
+    $('cadGlossRange').value = S.cadGloss;
+    $('cadGlossOut').textContent = '%' + S.cadGloss;
+    $('cadDimsChk').checked = S.cadDims;
+
+    $('cadLWidths').hidden = (S.tool !== '3d-l' && S.cadTopo !== 'L');
+    $('cadLeftCm').value = S.cadLeftCm;
+    $('cadRightCm').value = S.cadRightCm;
+
+    const m2 = ((en * boy) / 10000).toFixed(2).replace('.', ',');
+    const perKanat = Math.round(en / Math.max(1, totalP));
+    $('cadLiveSummary').textContent = 'Alan: ' + m2 + ' m² • ' + totalP + ' Kanat (~' + perKanat + ' cm/kanat) • Baza: ' + S.cadRailMm + ' mm';
+    if ($('threeFold4')) $('threeFold4').value = S.cadFold;
+    syncThreeStudio();
+  }
+
+  function syncCadFromStep3() {
+    const en = +$('widthCm').value || 300;
+    if (S.tool === '3d-l') {
+      const sum = Math.max(60, S.cadLeftCm + S.cadRightCm);
+      const r = S.cadLeftCm / sum;
+      S.cadLeftCm = Math.max(30, Math.round(en * r));
+      S.cadRightCm = Math.max(30, en - S.cadLeftCm);
+    }
+    syncCadPanelUI();
+    if (img) render();
+  }
+
+  function bindCadDimPair(rangeId, numId, targetId) {
+    const syncVal = (raw) => {
+      const v = Math.max(10, Math.min(1000, +raw || 10));
+      $(targetId).value = v;
+      if (targetId === 'widthCm' && S.tool === '3d-l') {
+        const sum = Math.max(60, S.cadLeftCm + S.cadRightCm);
+        const r = S.cadLeftCm / sum;
+        S.cadLeftCm = Math.max(30, Math.round(v * r));
+        S.cadRightCm = Math.max(30, v - S.cadLeftCm);
+      }
+      areaHint(); updateNext(); syncCadPanelUI();
+      if (img) render();
+    };
+    $(rangeId).addEventListener('input', (e) => syncVal(e.target.value));
+    $(numId).addEventListener('input', (e) => syncVal(e.target.value));
+  }
+  bindCadDimPair('cadWidthRange', 'cadWidthNum', 'widthCm');
+  bindCadDimPair('cadHeightRange', 'cadHeightNum', 'heightCm');
+
+  $('cadPanelsRange').addEventListener('input', (e) => { S.cadPanels = +e.target.value; syncCadPanelUI(); if (img) render(); });
+  $('cadRailRange').addEventListener('input', (e) => { S.cadRailMm = +e.target.value; syncCadPanelUI(); if (img) render(); });
+  $('cadFoldRange').addEventListener('input', (e) => { S.cadFold = +e.target.value; syncCadPanelUI(); if (img) render(); });
+  $('cadGlossRange').addEventListener('input', (e) => { S.cadGloss = +e.target.value; syncCadPanelUI(); if (img) render(); });
+  $('cadDimsChk').addEventListener('change', (e) => { S.cadDims = e.target.checked; if (img) render(); });
+
+  ['cadLeftCm', 'cadRightCm'].forEach((id) => $(id).addEventListener('input', () => {
+    S.cadLeftCm = Math.max(30, +$('cadLeftCm').value || 180);
+    S.cadRightCm = Math.max(30, +$('cadRightCm').value || 120);
+    $('widthCm').value = S.cadLeftCm + S.cadRightCm;
+    areaHint(); updateNext(); syncCadPanelUI();
+    if (img) render();
+  }));
 
   function hasPixels() {
     const d = mctx.getImageData(0, 0, mask.width, mask.height).data;
@@ -781,6 +1316,23 @@
     const rc = targetCanvas.getContext('2d');
     rc.clearRect(0, 0, w, h);
     rc.drawImage(img, 0, 0, w, h);
+
+    if (S.quads && S.quads.length) {
+      const sistem = S.sel.sistem || 'katlanir-antrasit';
+      const st = getProfileStyle(sistem);
+      const panelCounts = getEffectivePanelCounts(S.quads.length);
+      S.quads.forEach(([tl, tr, br, bl], idx) => draw3dQuad(rc, tl, tr, br, bl, panelCounts[idx] || panelCounts[0], st, sistem, false));
+      if (S.quads.length === 2) {
+        const cTop = S.quads[0][1], cBot = S.quads[0][2];
+        rc.save();
+        rc.strokeStyle = st.fill; rc.lineWidth = 8;
+        rc.beginPath(); rc.moveTo(cTop.x, cTop.y); rc.lineTo(cBot.x, cBot.y); rc.stroke();
+        rc.strokeStyle = st.hi; rc.lineWidth = 2;
+        rc.beginPath(); rc.moveTo(cTop.x - 1, cTop.y); rc.lineTo(cBot.x - 1, cBot.y); rc.stroke();
+        rc.restore();
+      }
+      return;
+    }
 
     const b = analyzeMaskBounds();
     if (!b) return;
@@ -980,14 +1532,18 @@
   sliderWrap.addEventListener('pointerup', () => { sliding = false; });
   sliderWrap.addEventListener('pointercancel', () => { sliding = false; });
 
-  $('viewSliderBtn').addEventListener('click', () => {
-    $('sliderCompare').hidden = false; $('sideCompare').hidden = true;
-    $('viewSliderBtn').classList.add('sel'); $('viewSideBtn').classList.remove('sel');
-  });
-  $('viewSideBtn').addEventListener('click', () => {
-    $('sliderCompare').hidden = true; $('sideCompare').hidden = false;
-    $('viewSideBtn').classList.add('sel'); $('viewSliderBtn').classList.remove('sel');
-  });
+  function setStep4View(mode) {
+    $('sliderCompare').hidden = mode !== 'slider';
+    $('sideCompare').hidden = mode !== 'side';
+    $('threeCompare').hidden = mode !== '3d';
+    $('viewSliderBtn').classList.toggle('sel', mode === 'slider');
+    $('viewSideBtn').classList.toggle('sel', mode === 'side');
+    $('view3dBtn').classList.toggle('sel', mode === '3d');
+    if (mode === '3d') { syncThreeStudio(); setTimeout(() => window.ThreeStudio && ThreeStudio.resizeAll(), 40); }
+  }
+  $('viewSliderBtn').addEventListener('click', () => setStep4View('slider'));
+  $('viewSideBtn').addEventListener('click', () => setStep4View('side'));
+  $('view3dBtn').addEventListener('click', () => setStep4View('3d'));
 
   $('downloadBtn').addEventListener('click', () => {
     const c = $('maskCanvas');
@@ -1047,11 +1603,13 @@
         } catch (e) { ai = { ok: false, reason: 'görsel işlenemedi' }; }
       }
       $('renderBadge').classList.remove('warn');
+      $('aiAlert').hidden = true;
       if (ai && !ai.ok) {
         console.warn('AI kullanılamadı, teknik render gösterildi:', ai.reason);
-        badgeTxt = 'Teknik Önizleme (AI Yanıt Vermedi: ' + (ai.reason || 'Bilinmeyen hata') + ')';
+        badgeTxt = '3B Teknik Önizleme (AI Yanıt Vermedi)';
         $('renderBadge').classList.add('warn');
-        toast('AI kullanılamadı (' + (ai.reason || 'sunucu hatası') + '), teknik önizleme gösterildi.');
+        $('aiAlert').textContent = '⚠️ Yapay zeka sunucusundan yanıt alınamadı (' + (ai.reason || 'Bilinmeyen hata') + '). 3B perspektif teknik önizleme gösteriliyor.';
+        $('aiAlert').hidden = false;
       }
       $('maskCaption').textContent = cap;
       $('renderBadge').textContent = badgeTxt;

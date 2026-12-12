@@ -157,7 +157,7 @@
     <div class="step-header">
       <div>
         <h2>Fotoğrafı yükleyin ve uygulanacak alanı işaretleyin</h2>
-        <p class="lead">Fırça ile boyayın, düz alanlar için <b>Dikdörtgen</b>, açılı/perspektif balkonlar için <b>Çokgen (Köşe)</b> aracını kullanın.</p>
+        <p class="lead"><b>🧊 3B Düz / L-Balkon</b> modunda beyaz köşe noktalarını sürükleyerek cam balkonu fotoğrafınızdaki perspektife canlı olarak oturtun.</p>
       </div>
       <button class="btn ghost sm" id="loadSampleBtn" type="button">Örnek Balkon Yükle</button>
     </div>
@@ -181,11 +181,14 @@
 
     <div class="tools" id="tools" hidden>
       <div class="tool-modes" role="group" aria-label="Çizim Araçları">
-        <button class="mode-btn sel" id="toolBrush" type="button" data-tool="brush">🖌️ Fırça</button>
-        <button class="mode-btn" id="toolRect" type="button" data-tool="rect">▭ Dikdörtgen</button>
+        <button class="mode-btn sel" id="tool3dFlat" type="button" data-tool="3d-flat">🧊 3B Düz Balkon (4 Köşe)</button>
+        <button class="mode-btn" id="tool3dL" type="button" data-tool="3d-l">🧊 3B L-Balkon (6 Köşe)</button>
         <button class="mode-btn" id="toolPoly" type="button" data-tool="poly">⬠ Çokgen</button>
+        <button class="mode-btn" id="toolMagic" type="button" data-tool="magic">⚡ Akıllı Seçim</button>
+        <button class="mode-btn" id="toolRect" type="button" data-tool="rect">▭ Dikdörtgen</button>
+        <button class="mode-btn" id="toolBrush" type="button" data-tool="brush">🖌️ Fırça</button>
         <button class="mode-btn" id="toolEraser" type="button" data-tool="eraser">⌫ Silgi</button>
-        <button class="btn primary sm" id="polyFinishBtn" type="button" hidden>✓ Çokgeni Doldur</button>
+        <button class="btn primary sm" id="polyFinishBtn" type="button" hidden>✓ Alanı Kapat</button>
       </div>
       <div class="tool-sliders">
         <label class="range">Fırça <output id="brushOut">30</output>px
@@ -199,6 +202,68 @@
         <button class="btn ghost sm" id="undoBtn" type="button" disabled>↶ Geri Al</button>
         <button class="btn ghost sm" id="clearBtn" type="button" disabled>Temizle</button>
         <button class="btn ghost sm" id="changePhoto" type="button">Fotoğraf Değiştir</button>
+      </div>
+    </div>
+    <div class="cad-panel" id="cadPanel">
+      <div class="three-box" id="threeStage2">
+        <div class="three-toolbar">
+          <div class="three-group" role="group" aria-label="Balkon Tipi">
+            <button type="button" class="mode-btn sm topo-btn sel" data-topo="I">Düz Balkon (I)</button>
+            <button type="button" class="mode-btn sm topo-btn" data-topo="L">L-Balkon (90°)</button>
+            <button type="button" class="mode-btn sm topo-btn" data-topo="U">U-Balkon (3 Cephe)</button>
+          </div>
+          <div class="three-group" role="group" aria-label="3B Kamera">
+            <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="iso">İzometrik</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="front">Ön</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="side">Yan</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="top">Üst</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="auto">↻ Döndür</button>
+            <label class="cad-chk"><input type="checkbox" id="threePhotoBgChk"> <span>Fotoğraf Arka Plan</span></label>
+          </div>
+        </div>
+        <div class="three-viewport">
+          <img class="three-bg-img" alt="" hidden>
+          <canvas id="threeCanvas2"></canvas>
+          <div class="three-dim-overlay" id="threeDimOverlay2"></div>
+          <div class="three-hint">Sol tık: 360° Döndür • Tekerlek: Yakınlaş • Sağ tık: Kaydır</div>
+        </div>
+      </div>
+      <div class="cad-panel-head">
+        <div>
+          <strong>Parametrik Boyutlandırma &amp; 3B Bölüm Ayarları</strong>
+          <small id="cadLiveSummary">Ölçü ve kanat dağılımı anlık hesaplanır</small>
+        </div>
+        <label class="cad-chk"><input type="checkbox" id="cadDimsChk" checked> <span>3B Ölçü Çizgileri</span></label>
+      </div>
+      <div class="cad-grid">
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Toplam En (cm)</span><output id="cadWidthOut">300 cm</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadWidthRange" min="60" max="800" step="5" value="300"><input type="number" id="cadWidthNum" min="10" max="1000" value="300"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Yükseklik / Boy (cm)</span><output id="cadHeightOut">220 cm</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadHeightRange" min="60" max="400" step="5" value="220"><input type="number" id="cadHeightNum" min="10" max="1000" value="220"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Kanat Sayısı (0 = Oto)</span><output id="cadPanelsOut">Oto</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadPanelsRange" min="0" max="14" step="1" value="0"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Alüminyum Baza Kalınlığı</span><output id="cadRailOut">35 mm</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadRailRange" min="20" max="60" step="1" value="35"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Kanat Açılma Simülasyonu</span><output id="cadFoldOut">%0 (Kapalı)</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadFoldRange" min="0" max="100" step="5" value="0"></div>
+        </div>
+        <div class="cad-field">
+          <div class="cad-lbl"><span>Cam Yansıma &amp; Parlaklık</span><output id="cadGlossOut">%70</output></div>
+          <div class="cad-ctrl"><input type="range" id="cadGlossRange" min="15" max="100" step="5" value="70"></div>
+        </div>
+      </div>
+      <div class="cad-l-row" id="cadLWidths" hidden>
+        <label class="field"><span>Sol Cephe En (cm)</span><input type="number" id="cadLeftCm" min="30" max="600" value="180"></label>
+        <label class="field"><span>Sağ Cephe En (cm)</span><input type="number" id="cadRightCm" min="30" max="600" value="120"></label>
       </div>
     </div>
   </section>
@@ -275,11 +340,14 @@
           <div class="view-toggle" role="group" aria-label="Görünüm Modu">
             <button class="mode-btn sel" id="viewSliderBtn" type="button">Kaydırıcı</button>
             <button class="mode-btn" id="viewSideBtn" type="button">Yan Yana</button>
+            <button class="mode-btn" id="view3dBtn" type="button">🧊 3B İnteraktif</button>
           </div>
           <button class="btn ghost sm" id="regenBtn" type="button">↻ Yeniden Üret</button>
           <button class="btn ghost sm" id="downloadBtn" type="button">⬇ Görseli İndir</button>
         </div>
       </div>
+
+      <div class="ai-alert" id="aiAlert" hidden></div>
 
       <!-- Öncesi / Sonrası Kaydırıcı -->
       <div class="slider-compare" id="sliderCompare">
@@ -299,6 +367,25 @@
       <div class="compare" id="sideCompare" hidden>
         <figure><canvas id="origCanvas"></canvas><figcaption>Orijinal fotoğraf</figcaption></figure>
         <figure><canvas id="maskCanvas"></canvas><figcaption id="maskCaption">Cam uygulanmış alan</figcaption></figure>
+      </div>
+
+      <!-- 3B İnteraktif Görünüm (Adım 4) -->
+      <div class="three-box" id="threeCompare" hidden>
+        <div class="three-toolbar">
+          <div class="three-group">
+            <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="iso">İzometrik</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="front">Ön</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="side">Yan</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="top">Üst</button>
+            <button type="button" class="btn ghost sm cam-btn" data-vp="4" data-cam="auto">↻ Otomatik Döndür</button>
+          </div>
+          <label class="cad-chk">Kanat Açılma: <input type="range" id="threeFold4" min="0" max="100" step="5" value="0" style="width:110px"></label>
+        </div>
+        <div class="three-viewport three-viewport-lg">
+          <canvas id="threeCanvas4"></canvas>
+          <div class="three-dim-overlay" id="threeDimOverlay4"></div>
+          <div class="three-hint">Müşterinizle 3B modeli 360° döndürüp kanat açılmasını test edebilirsiniz</div>
+        </div>
       </div>
 
       <div class="result-grid">
@@ -435,6 +522,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="modules-data.js"></script>
 <script src="firebase-ai-service.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="three-studio.js"></script>
 <script src="canvas-mask.js"></script>
 </body>
 </html>

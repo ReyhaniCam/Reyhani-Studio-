@@ -409,7 +409,7 @@
       const outH = Math.max(256, Math.min(1024, Math.round((mask.height * outScale) / 16) * 16));
 
       return {
-        originalImageBase64: c1.toDataURL('image/png'),
+        originalImageBase64: c1.toDataURL('image/jpeg', 0.94),
         maskImageBase64: c2.toDataURL('image/png'),
         size: { w: outW, h: outH }
       };
