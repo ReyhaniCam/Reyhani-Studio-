@@ -22,8 +22,9 @@
 
   <!-- ADIM 1 -->
   <section class="step on" id="step1">
-    <h1>Ne için cam istiyorsunuz?</h1>
-    <p class="lead">Kategoriyi seçin, fotoğrafınız üzerinde nasıl duracağını birlikte görelim.</p>
+    <span class="eyebrow">Ücretsiz · 1 dakikada · kayıt gerekmez</span>
+    <h1>Camınızı almadan önce <em>evinizde görün</em></h1>
+    <p class="lead">Fotoğrafınızı yükleyin, camın geleceği yeri boyayın; ölçünüze göre görsel önizleme ve tahmini bütçe anında hazır.</p>
     <div class="cards" id="catCards">
       <button class="card" data-cat="balkon"><span class="ico">🏢</span><b>Cam Balkon</b><small>Katlanır, sürme, çerçevesiz sistemler</small></button>
       <button class="card" data-cat="ayna"><span class="ico">🪞</span><b>Dekoratif Ayna</b><small>Duvar, boy ve ışıklı aynalar</small></button>
@@ -83,6 +84,7 @@
     </div>
     <div class="result" id="result" hidden>
       <h2>Tasarımınız hazır</h2>
+      <div class="seg" id="viewSeg" hidden><button type="button" class="on" id="viewTech">Teknik Önizleme</button><button type="button" id="viewAi">AI Önizleme (deneysel)</button></div>
       <div class="compare">
         <figure><canvas id="origCanvas"></canvas><figcaption>Orijinal fotoğraf</figcaption></figure>
         <figure><canvas id="maskCanvas"></canvas><figcaption id="maskCaption">Cam uygulanmış alan</figcaption></figure>
