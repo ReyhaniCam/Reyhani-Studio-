@@ -207,7 +207,7 @@
     <div class="cad-panel" id="cadPanel">
       <div class="three-box" id="threeStage2">
         <div class="three-toolbar">
-          <div class="three-group" role="group" aria-label="Balkon Tipi">
+          <div class="three-group" id="threeTopoGroup" role="group" aria-label="Balkon Tipi">
             <button type="button" class="mode-btn sm topo-btn sel" data-topo="I">Düz Balkon (I)</button>
             <button type="button" class="mode-btn sm topo-btn" data-topo="L">L-Balkon (90°)</button>
             <button type="button" class="mode-btn sm topo-btn" data-topo="U">U-Balkon (3 Cephe)</button>
@@ -219,6 +219,7 @@
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="top">Üst</button>
             <button type="button" class="btn ghost sm cam-btn" data-vp="2" data-cam="auto">↻ Döndür</button>
             <label class="cad-chk"><input type="checkbox" id="threePhotoBgChk"> <span>Fotoğraf Arka Plan</span></label>
+            <button type="button" class="btn primary sm" id="bake3dBtn" title="3B modeli fotoğrafın üzerine sabitle">📸 3B'yi Fotoğrafa Sabitle</button>
           </div>
         </div>
         <div class="three-viewport">
@@ -232,6 +233,12 @@
         <div>
           <strong>Parametrik Boyutlandırma &amp; 3B Bölüm Ayarları</strong>
           <small id="cadLiveSummary">Ölçü ve kanat dağılımı anlık hesaplanır</small>
+        </div>
+        <div class="cad-cat-switch" role="group" aria-label="Aktif Bölüm">
+          <button type="button" class="mode-btn sm cad-cat-btn sel" data-cat="balkon">Cam Balkon</button>
+          <button type="button" class="mode-btn sm cad-cat-btn" data-cat="ayna">Ayna</button>
+          <button type="button" class="mode-btn sm cad-cat-btn" data-cat="masa">Masa Camı</button>
+          <button type="button" class="mode-btn sm cad-cat-btn" data-cat="vitrin">Vitrin &amp; Kapı</button>
         </div>
         <label class="cad-chk"><input type="checkbox" id="cadDimsChk" checked> <span>3B Ölçü Çizgileri</span></label>
       </div>

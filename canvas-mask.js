@@ -42,7 +42,8 @@
     cadDims: true,
     cadLeftCm: 180,
     cadRightCm: 120,
-    cadTopo: 'I'
+    cadTopo: 'I',
+    baked3dDataUrl: null
   };
   let img = null;
   const MAX_W = 1280, MAX_UNDO = 25;
@@ -84,10 +85,35 @@
   function selectCategory(catId) {
     if (!CATS[catId]) return;
     S.cat = catId;
+    if (S.selectedCatalog && S.selectedCatalog.cat !== catId) S.selectedCatalog = null;
+    S.color = COLORS[0];
     document.querySelectorAll('#catCards .card').forEach((x) => x.classList.toggle('sel', x.dataset.cat === catId));
+    document.querySelectorAll('.cad-cat-btn').forEach((x) => x.classList.toggle('sel', x.dataset.cat === catId));
+    if ($('threeTopoGroup')) $('threeTopoGroup').hidden = catId !== 'balkon';
     buildStep3();
+    syncCadPanelUI();
+    if (img) render();
     updateNext();
   }
+
+  document.querySelectorAll('.cad-cat-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectCategory(btn.dataset.cat);
+      toast('Aktif bölüm değiştirildi: ' + CATS[btn.dataset.cat].ad);
+    });
+  });
+
+  document.querySelectorAll('#stepper li').forEach((li) => {
+    li.addEventListener('click', () => {
+      const target = +li.dataset.s;
+      if (target === 1 || (S.cat && target <= 3 && (target !== 3 || (S.hasImage && S.hasPaint)))) {
+        go(target);
+      } else if (target === 2 && !S.cat) {
+        selectCategory('balkon');
+        go(2);
+      }
+    });
+  });
 
   document.querySelectorAll('#catCards .card').forEach((c) => {
     c.addEventListener('click', () => selectCategory(c.dataset.cat));
@@ -133,6 +159,7 @@
       S.sel[b.parentElement.dataset.g] = b.dataset.id;
       b.parentElement.querySelectorAll('.opt').forEach((x) => x.classList.toggle('sel', x === b));
       updateEstimate();
+      if (img) render();
     }));
 
     const presetsEl = $('dimPresets');
@@ -428,7 +455,7 @@
   /* ---------- Adım 2: Fotoğraf yükleme & Örnek Balkon ---------- */
   const box = $('uploadBox');
   $('fileInput').addEventListener('change', (e) => loadFile(e.target.files[0]));
-  $('changePhoto').addEventListener('click', () => { $('stage').hidden = $('tools').hidden = true; if (window.ThreeStudio && img) ThreeStudio.setPhotoBg(null, false); box.hidden = false; $('fileInput').value = ''; });
+  $('changePhoto').addEventListener('click', () => { $('stage').hidden = $('tools').hidden = true; S.baked3dDataUrl = null; if (window.ThreeStudio && img) ThreeStudio.setPhotoBg(null, false); box.hidden = false; $('fileInput').value = ''; });
   ['dragenter', 'dragover'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.add('drag'); }));
   ['dragleave', 'drop'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.remove('drag'); }));
   box.addEventListener('drop', (e) => loadFile(e.dataTransfer.files[0]));
@@ -443,7 +470,9 @@
     if (S.tool === '3d-flat' || S.tool === '3d-l') init3dCorners(S.tool);
     S.hasPaint = false; S.hasImage = true;
     box.hidden = true; $('stage').hidden = $('tools').hidden = $('cadPanel').hidden = false;
-    if ($('threePhotoBgChk') && $('threePhotoBgChk').checked && window.ThreeStudio) ThreeStudio.setPhotoBg(img, true);
+    S.baked3dDataUrl = null;
+    if ($('threePhotoBgChk')) $('threePhotoBgChk').checked = true;
+    if (window.ThreeStudio) ThreeStudio.setPhotoBg(img, true);
     syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
   }
@@ -1048,6 +1077,8 @@
     if (typeof window.ThreeStudio === 'undefined') return;
     const counts = getEffectivePanelCounts(S.cadTopo === 'L' ? 2 : 1);
     window.ThreeStudio.sync({
+      cat: S.cat || 'balkon',
+      sel: S.sel || {},
       enCm: +($('widthCm') && $('widthCm').value) || 300,
       boyCm: +($('heightCm') && $('heightCm').value) || 220,
       leftCm: S.cadLeftCm,
@@ -1097,6 +1128,25 @@
     });
   }
 
+
+  if ($('bake3dBtn')) {
+    $('bake3dBtn').addEventListener('click', () => {
+      if (!img) { toast('Önce bir fotoğraf yükleyin veya "Örnek Balkon Yükle"ye basın.'); return; }
+      if (!$('threePhotoBgChk').checked) {
+        $('threePhotoBgChk').checked = true;
+        if (window.ThreeStudio) window.ThreeStudio.setPhotoBg(img, true);
+      }
+      if (!window.ThreeStudio) return;
+      const dataUrl = window.ThreeStudio.captureComposite(img, view.width, view.height);
+      if (dataUrl) {
+        S.baked3dDataUrl = dataUrl;
+        S.hasPaint = true;
+        updateNext();
+        toast('3B model fotoğrafa sabitlendi! "Devam →" ile sonuca geçebilirsiniz.');
+      }
+    });
+  }
+
   if ($('threeFold4')) {
     $('threeFold4').addEventListener('input', (e) => {
       S.cadFold = +e.target.value;
@@ -1127,7 +1177,8 @@
     $('cadGlossOut').textContent = '%' + S.cadGloss;
     $('cadDimsChk').checked = S.cadDims;
 
-    $('cadLWidths').hidden = (S.tool !== '3d-l' && S.cadTopo !== 'L');
+    if ($('threeTopoGroup')) $('threeTopoGroup').hidden = (S.cat && S.cat !== 'balkon');
+    $('cadLWidths').hidden = ((S.cat && S.cat !== 'balkon') || (S.tool !== '3d-l' && S.cadTopo !== 'L'));
     $('cadLeftCm').value = S.cadLeftCm;
     $('cadRightCm').value = S.cadRightCm;
 
@@ -1581,7 +1632,7 @@
 
       const wait = new Promise((r) => setTimeout(r, 900));
       let ai = null;
-      if (svc && svc.hasAiKey()) {
+      if (!S.baked3dDataUrl && svc && svc.hasAiKey()) {
         try {
           const inp = svc.prepareAiInputs(img, mask);
           const prompt = svc.buildAiPrompt(S.cat, S.sel, S.selectedCatalog, { en: +$('widthCm').value, boy: +$('heightCm').value });
@@ -1594,7 +1645,7 @@
 
       showResult();
       let cap = 'Teknik doğrama & cam önizlemesi';
-      let badgeTxt = 'Teknik Önizleme' + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
+      let badgeTxt = (S.baked3dDataUrl ? '3B Model + Fotoğraf Birleşimi' : 'Teknik Önizleme') + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
       if (ai && ai.ok) {
         try {
           await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
@@ -1635,7 +1686,16 @@
     o.width = r.width = view.width; o.height = r.height = view.height;
     o.getContext('2d').drawImage(img, 0, 0, o.width, o.height);
 
-    renderTechnicalGlass(r);
+    if (S.baked3dDataUrl) {
+      const bImg = new Image();
+      bImg.onload = () => {
+        r.getContext('2d').drawImage(bImg, 0, 0, r.width, r.height);
+        syncSliderCanvases();
+      };
+      bImg.src = S.baked3dDataUrl;
+    } else {
+      renderTechnicalGlass(r);
+    }
 
     updateEstimate();
     const e = S.est;
