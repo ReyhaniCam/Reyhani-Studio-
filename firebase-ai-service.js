@@ -118,39 +118,55 @@
     }
   }
 
-  /* Hazır seri seçildiğinde ve refs/ klasöründe fotoğraf yoksa prosedürel 512x512 mimari referans üretir */
+  /* Hazır seri seçildiğinde ve refs/ klasöründe fotoğraf yoksa gerçekçi mimari referans üretir */
   function generateBuiltinRefImage(catalogItem) {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 512;
     const ctx = c.getContext('2d');
-    const sky = ctx.createLinearGradient(0, 0, 0, 512);
-    sky.addColorStop(0, '#9EC5E8'); sky.addColorStop(1, '#DCEAF5');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, 512, 512);
+    const bg = ctx.createLinearGradient(0, 0, 0, 512);
+    bg.addColorStop(0, '#d8d5cf'); bg.addColorStop(0.65, '#c7c2ba'); bg.addColorStop(1, '#9c968d');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 512);
+
+    /* İç mekan perde / derinlik silüeti */
+    for (let x = 40; x < 472; x += 22) {
+      ctx.fillStyle = (x % 44 === 0) ? 'rgba(255,255,255,0.22)' : 'rgba(90,85,78,0.08)';
+      ctx.fillRect(x, 54, 12, 404);
+    }
 
     const accent = (catalogItem && catalogItem.accent) || '#2B3138';
-    const glass = (catalogItem && catalogItem.glass) || 'rgba(40,55,70,0.42)';
+    const glass = (catalogItem && catalogItem.glass) || 'rgba(35,50,62,0.38)';
 
     ctx.fillStyle = glass;
-    ctx.fillRect(24, 32, 464, 448);
+    ctx.fillRect(24, 36, 464, 440);
 
-    /* Alüminyum üst ve alt baza */
+    /* Diyagonal cam yansıması */
+    const refl = ctx.createLinearGradient(24, 36, 488, 476);
+    refl.addColorStop(0, 'rgba(255,255,255,0.22)');
+    refl.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+    refl.addColorStop(0.55, 'rgba(255,255,255,0.16)');
+    refl.addColorStop(1, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = refl;
+    ctx.fillRect(24, 36, 464, 440);
+
+    /* Alüminyum üst, alt baza ve yan dikmeler */
     ctx.fillStyle = accent;
-    ctx.fillRect(18, 24, 476, 28);
-    ctx.fillRect(18, 460, 476, 28);
+    ctx.fillRect(18, 24, 476, 26);
+    ctx.fillRect(18, 462, 476, 26);
+    ctx.fillRect(18, 24, 16, 464);
+    ctx.fillRect(478, 24, 16, 464);
 
     if (catalogItem && catalogItem.sistem === 'giyotin-antrasit') {
-      ctx.fillRect(18, 24, 20, 464);
-      ctx.fillRect(474, 24, 20, 464);
       ctx.fillRect(24, 180, 464, 14);
       ctx.fillRect(24, 330, 464, 14);
     } else {
+      const isSurme = catalogItem && catalogItem.sistem === 'surme-antrasit';
       for (let i = 1; i <= 4; i++) {
-        const x = 24 + (464 * i) / 5;
-        ctx.fillStyle = (catalogItem && catalogItem.sistem === 'surme-antrasit') ? accent : 'rgba(235,248,255,0.65)';
-        ctx.fillRect(x - 3, 52, 6, 408);
+        const x = 34 + (444 * i) / 5;
+        ctx.fillStyle = isSurme ? accent : 'rgba(235,248,255,0.65)';
+        ctx.fillRect(x - (isSurme ? 5 : 2), 50, isSurme ? 10 : 4, 412);
       }
     }
-    return c.toDataURL('image/jpeg', 0.88);
+    return c.toDataURL('image/jpeg', 0.90);
   }
 
   async function loadReferenceBase64(catId, sel) {
@@ -160,8 +176,9 @@
     }
 
     const resolver = REF_MAP[catId];
-    if (!resolver) return null;
-    const path = resolver(sel);
+    const itemPath = lastContext.catalogItem && lastContext.catalogItem.refPath;
+    if (!resolver && !itemPath) return null;
+    const path = itemPath || resolver(sel);
     if (!path) return null;
     if (Object.prototype.hasOwnProperty.call(refCache, path)) return refCache[path];
 
@@ -372,37 +389,57 @@
       return baseParts.join(', ');
     },
 
-    /* KRİTİK DÜZELTME: Worker'ın beklediği düz #FF00FF (magenta) maskeli Image 0 görselini üretir */
-    prepareAiInputs: (img, mask) => {
-      const inScale = Math.min(1, 512 / Math.max(mask.width, mask.height));
+    /* 3B rehber varsa 1024px birleşik görseli, yoksa yarı saydam #FF00FF maskeli görseli üretir */
+    prepareAiInputs: async (img, mask, guideDataUrl) => {
+      const inScale = Math.min(1, 1024 / Math.max(mask.width, mask.height));
       const w = Math.max(16, Math.round(mask.width * inScale));
       const h = Math.max(16, Math.round(mask.height * inScale));
 
       const c1 = document.createElement('canvas'); c1.width = w; c1.height = h;
       const ctx1 = c1.getContext('2d', { willReadFrequently: true });
-      ctx1.drawImage(img, 0, 0, w, h);
 
       const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
       const ctx2 = c2.getContext('2d', { willReadFrequently: true });
       ctx2.drawImage(mask, 0, 0, w, h);
 
-      const imgData = ctx1.getImageData(0, 0, w, h);
       const mData = ctx2.getImageData(0, 0, w, h);
       const outMask = ctx2.createImageData(w, h);
-
       for (let i = 0; i < mData.data.length; i += 4) {
         const masked = mData.data[i + 3] > 20;
-        if (masked) {
-          imgData.data[i] = 255;
-          imgData.data[i + 1] = 0;
-          imgData.data[i + 2] = 255;
-          imgData.data[i + 3] = 255;
-        }
         outMask.data[i] = outMask.data[i + 1] = outMask.data[i + 2] = masked ? 255 : 0;
         outMask.data[i + 3] = 255;
       }
-      ctx1.putImageData(imgData, 0, 0);
       ctx2.putImageData(outMask, 0, 0);
+
+      let has3dGuide = false;
+      if (guideDataUrl) {
+        try {
+          const gImg = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.onerror = reject;
+            im.src = guideDataUrl;
+          });
+          ctx1.drawImage(gImg, 0, 0, w, h);
+          has3dGuide = true;
+        } catch (e) { has3dGuide = false; }
+      }
+
+      if (!has3dGuide) {
+        ctx1.drawImage(img, 0, 0, w, h);
+        const imgData = ctx1.getImageData(0, 0, w, h);
+        /* İç mekan derinliğini ve kenarları kaybetmemek için %70 yarı saydam magenta uygula */
+        const alpha = 0.70;
+        for (let i = 0; i < mData.data.length; i += 4) {
+          if (mData.data[i + 3] > 20) {
+            imgData.data[i] = Math.round(imgData.data[i] * (1 - alpha) + 255 * alpha);
+            imgData.data[i + 1] = Math.round(imgData.data[i + 1] * (1 - alpha));
+            imgData.data[i + 2] = Math.round(imgData.data[i + 2] * (1 - alpha) + 255 * alpha);
+            imgData.data[i + 3] = 255;
+          }
+        }
+        ctx1.putImageData(imgData, 0, 0);
+      }
 
       const outScale = Math.min(1, 1024 / Math.max(mask.width, mask.height));
       const outW = Math.max(256, Math.min(1024, Math.round((mask.width * outScale) / 16) * 16));
@@ -411,17 +448,19 @@
       return {
         originalImageBase64: c1.toDataURL('image/jpeg', 0.94),
         maskImageBase64: c2.toDataURL('image/png'),
+        has3dGuide,
         size: { w: outW, h: outH }
       };
     },
 
-    generateAiPreview: async (imageBase64, maskImageBase64, prompt, size) => {
+    generateAiPreview: async (imageBase64, maskImageBase64, prompt, size, has3dGuide) => {
       try {
         const refImageBase64 = await loadReferenceBase64(lastContext.catId, lastContext.sel);
         const payload = {
           prompt,
           imageBase64,
           maskImageBase64,
+          has3dGuide: !!has3dGuide,
           refImageBase64: refImageBase64 || null,
           width: size && size.w ? size.w : 1024,
           height: size && size.h ? size.h : 768

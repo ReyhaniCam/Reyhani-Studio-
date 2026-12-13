@@ -132,6 +132,8 @@
     if (!item) return;
     if (item.sistem && S.sel.sistem !== undefined) {
       S.sel.sistem = item.sistem;
+    } else if (item.sistem && S.sel.tip !== undefined) {
+      S.sel.tip = item.sistem;   // vitrin: katalogdaki "sistem" alanı cam tipidir
     }
     if (item.renk && S.sel.renk !== undefined) {
       S.sel.renk = item.renk;
@@ -484,7 +486,7 @@
     applyViewMode('match', true);
     syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
-    autoDetectScene(false);
+    autoDetectScene(true);
   }
 
   function loadFile(file) {
@@ -1806,19 +1808,29 @@
       }
 
       const wait = new Promise((r) => setTimeout(r, 900));
-      let ai = null;
-      if (!S.baked3dDataUrl && svc && svc.hasAiKey()) {
+      let guideDataUrl = S.baked3dDataUrl || null;
+      if (!guideDataUrl && window.ThreeStudio && img && (S.tool === '3d-flat' || S.tool === '3d-l')) {
+        const prevMode = S.viewMode;
         try {
-          const inp = svc.prepareAiInputs(img, mask);
+          if (canMatch() && S.viewMode !== 'match') applyViewMode('match', true);
+          syncThreeStudio();
+          guideDataUrl = window.ThreeStudio.captureComposite(img, view.width, view.height);
+        } catch (e) { guideDataUrl = null; }
+        if (prevMode !== S.viewMode) applyViewMode(prevMode, true);
+      }
+      let ai = null;
+      if (svc && svc.hasAiKey()) {
+        try {
+          const inp = await svc.prepareAiInputs(img, mask, guideDataUrl);
           const prompt = svc.buildAiPrompt(S.cat, S.sel, S.selectedCatalog, { en: +$('widthCm').value, boy: +$('heightCm').value });
-          ai = await svc.generateAiPreview(inp.originalImageBase64, inp.maskImageBase64, prompt, inp.size);
+          ai = await svc.generateAiPreview(inp.originalImageBase64, inp.maskImageBase64, prompt, inp.size, inp.has3dGuide);
           ai.inp = inp;
         } catch (e) { ai = { ok: false, reason: 'hazırlık hatası: ' + e.message }; }
       }
       await wait;
       clearInterval(t);
 
-      showResult();
+      showResult(!!(ai && ai.ok));
       let cap = 'Teknik doğrama & cam önizlemesi';
       let badgeTxt = (S.baked3dDataUrl ? '3B Model + Fotoğraf Birleşimi' : 'Teknik Önizleme') + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
       if (ai && ai.ok) {
@@ -1856,12 +1868,12 @@
     toast('Günlük ücretsiz tasarım limitinize ulaştınız.');
   }
 
-  function showResult() {
+  function showResult(hasAiResult) {
     const o = $('origCanvas'), r = $('maskCanvas');
     o.width = r.width = view.width; o.height = r.height = view.height;
     o.getContext('2d').drawImage(img, 0, 0, o.width, o.height);
 
-    if (S.baked3dDataUrl) {
+    if (S.baked3dDataUrl && !hasAiResult) {
       const bImg = new Image();
       bImg.onload = () => {
         r.getContext('2d').drawImage(bImg, 0, 0, r.width, r.height);

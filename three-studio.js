@@ -157,8 +157,38 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (THREE.ACESFilmicToneMapping) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+    }
+    if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
 
     const scene = new THREE.Scene();
+    /* Prosedurel çevre haritası: cam ve alüminyum profillerin gerçekçi yansıma alması için */
+    if (typeof THREE.PMREMGenerator !== 'undefined') {
+      try {
+        const envCanvas = document.createElement('canvas');
+        envCanvas.width = 256; envCanvas.height = 128;
+        const ectx = envCanvas.getContext('2d');
+        const grad = ectx.createLinearGradient(0, 0, 0, 128);
+        grad.addColorStop(0.0, '#7cb8e8');
+        grad.addColorStop(0.45, '#d9ecfa');
+        grad.addColorStop(0.52, '#f5efe6');
+        grad.addColorStop(0.65, '#8c857b');
+        grad.addColorStop(1.0, '#363b42');
+        ectx.fillStyle = grad;
+        ectx.fillRect(0, 0, 256, 128);
+        ectx.fillStyle = 'rgba(255,250,235,0.85)';
+        ectx.beginPath(); ectx.arc(190, 32, 16, 0, Math.PI * 2); ectx.fill();
+        const eqTex = new THREE.CanvasTexture(envCanvas);
+        eqTex.mapping = THREE.EquirectangularReflectionMapping;
+        if (THREE.sRGBEncoding) eqTex.encoding = THREE.sRGBEncoding;
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromEquirectangular(eqTex).texture;
+        eqTex.dispose();
+        pmrem.dispose();
+      } catch (e) {}
+    }
     const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 100);
     camera.position.set(2.8, 1.9, 4.4);
 
@@ -251,9 +281,12 @@
         color: glassCfg.hex,
         transparent: true,
         opacity: forceOp !== undefined ? forceOp : glassCfg.op,
-        roughness: Math.max(0.03, 0.25 - gloss * 0.2),
-        metalness: 0.14,
-        reflectivity: gloss,
+        roughness: Math.max(0.02, 0.22 - gloss * 0.18),
+        metalness: 0.12,
+        reflectivity: Math.min(1, gloss + 0.15),
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        envMapIntensity: 1.45,
         side: THREE.DoubleSide
       });
     }
@@ -371,8 +404,9 @@
 
       const aluMat = new THREE.MeshStandardMaterial({
         color: frameColor,
-        metalness: cfg.sistem === 'ahsap' ? 0.15 : 0.7,
-        roughness: cfg.sistem === 'ahsap' ? 0.65 : 0.32
+        metalness: cfg.sistem === 'ahsap' ? 0.15 : 0.72,
+        roughness: cfg.sistem === 'ahsap' ? 0.65 : 0.28,
+        envMapIntensity: 1.15
       });
       const glassMat = makeGlassMat(cfg);
       const sealMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.55, roughness: 0.2 });

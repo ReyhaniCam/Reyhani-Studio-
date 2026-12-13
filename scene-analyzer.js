@@ -266,6 +266,7 @@
     }
     let res = null;
     if (seed) res = refineFromBox(gray, w, h, seed, shape);
+    if (res && res.conf < 0.45) res = null;   // yapay zekâ kutusu kenarlara oturmadıysa güvenme, piksel analizine geç
     /* Yapay zekâ yoksa ya da kutusu işe yaramadıysa: birkaç aday kutu dene, en iyi oturanı seç */
     if (!res) {
       source = 'cv';
@@ -278,7 +279,7 @@
         const r = refineFromBox(gray, w, h, c, shape);
         if (r && r.conf > bestScore) { bestScore = r.conf; res = r; seed = c; }
       }
-      if (res && res.conf < 0.5) res = null;   // güven düşükse tahmin uydurma
+      if (res && res.conf < 0.7) res = null;   // güven düşükse tahmin uydurma (açık korkuluk gibi çerçevesiz sahneler yanlış modele çevrilmesin)
     }
     if (!res) return { ok: false, source };
 
