@@ -486,7 +486,7 @@
     applyViewMode('match', true);
     syncCadPanelUI();
     render(); syncButtons(); updateCoverage(); updateNext();
-    autoDetectScene(true);
+    autoDetectScene(true, false);   // yüklemede yalnızca piksel analizi: Cloudflare kotası harcanmaz
   }
 
   function loadFile(file) {
@@ -1157,12 +1157,12 @@
     b.textContent = busy ? '⏳ Balkon algılanıyor…' : '✨ Balkonu Otomatik Algıla';
   }
 
-  async function autoDetectScene(announce) {
+  async function autoDetectScene(announce, useAi) {
     if (!img || !window.SceneAnalyzer) return;
     const token = ++detectToken;
     setDetectBusy(true);
     let res = null;
-    try { res = await window.SceneAnalyzer.analyze(img, view.width, view.height); } catch (e) { res = null; }
+    try { res = await window.SceneAnalyzer.analyze(img, view.width, view.height, { noAi: !useAi }); } catch (e) { res = null; }
     if (token !== detectToken) return;           // yeni fotoğraf yüklendi, eski sonucu at
     setDetectBusy(false);
     if (!res || !res.ok) {
@@ -1195,7 +1195,7 @@
 
   if ($('autoDetectBtn')) $('autoDetectBtn').addEventListener('click', () => {
     if (!img) return toast('Önce bir fotoğraf yükleyin veya “Örnek Balkon Yükle”ye basın.');
-    autoDetectScene(true);
+    autoDetectScene(true, true);    // düğmeye basınca yapay zekâ da denenir
   });
 
   /* Fotoğrafın perspektifinden çıkan ölçüler: arayüz alanlarına yazılır */
@@ -1846,7 +1846,9 @@
         console.warn('AI kullanılamadı, teknik render gösterildi:', ai.reason);
         badgeTxt = '3B Teknik Önizleme (AI Yanıt Vermedi)';
         $('renderBadge').classList.add('warn');
-        $('aiAlert').textContent = '⚠️ Yapay zeka sunucusundan yanıt alınamadı (' + (ai.reason || 'Bilinmeyen hata') + '). 3B perspektif teknik önizleme gösteriliyor.';
+        $('aiAlert').textContent = (/4006|neurons|allocation/i.test(String(ai.reason || ''))
+          ? '⚠️ Yapay zekânın günlük ücretsiz kotası doldu (Cloudflare). Yarın yenilenir. Şimdilik 3B perspektif teknik önizleme gösteriliyor.'
+          : '⚠️ Yapay zeka sunucusundan yanıt alınamadı (' + (ai.reason || 'Bilinmeyen hata') + '). 3B perspektif teknik önizleme gösteriliyor.');
         $('aiAlert').hidden = false;
       }
       $('maskCaption').textContent = cap;

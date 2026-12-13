@@ -87,6 +87,7 @@
     masa: () => 'refs/masa-cami.jpg'
   };
 
+  let aiSceneBlocked = false;
   let lastContext = { catId: null, sel: {}, catalogItem: null };
   const refCache = {};
 
@@ -484,6 +485,7 @@
 
     /* Fotoğraftaki balkonun yerini/tipini yapay zekâya sorar (köşe algılama için tohum bilgisi) */
     analyzeScene: async (imageDataUrl, w, h) => {
+      if (aiSceneBlocked) return { ok: false };   // kota dolduysa tekrar tekrar sorma
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 20000);
       try {
@@ -494,7 +496,11 @@
           signal: ctl.signal
         });
         const text = await r.text();
-        try { return JSON.parse(text); } catch (e) { return { ok: false }; }
+        try {
+          const j = JSON.parse(text);
+          if (j && Array.isArray(j.errors) && j.errors.some((x) => /4006|neurons|allocation/i.test(String(x)))) aiSceneBlocked = true;
+          return j;
+        } catch (e) { return { ok: false }; }
       } catch (err) {
         return { ok: false };
       } finally {

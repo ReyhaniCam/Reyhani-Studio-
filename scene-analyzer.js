@@ -241,7 +241,8 @@
   }
 
   /* ---------- Tarayıcı tarafı: görseli küçült, yapay zekâya sor, piksel analiziyle netleştir ---------- */
-  async function analyze(imgEl, viewW, viewH) {
+  async function analyze(imgEl, viewW, viewH, opts) {
+    const noAi = !!(opts && opts.noAi);
     const maxDim = 640;
     const k = Math.min(1, maxDim / Math.max(imgEl.naturalWidth || imgEl.width, imgEl.naturalHeight || imgEl.height));
     const w = Math.max(32, Math.round((imgEl.naturalWidth || imgEl.width) * k));
@@ -254,7 +255,7 @@
 
     let seed = null, shape = null, source = 'cv';
     const svc = root.StudioService;
-    if (svc && svc.analyzeScene) {
+    if (!noAi && svc && svc.analyzeScene) {
       try {
         const ai = await svc.analyzeScene(cv.toDataURL('image/jpeg', 0.85), w, h);
         if (ai && ai.ok) {
