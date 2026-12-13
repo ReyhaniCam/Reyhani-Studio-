@@ -62,7 +62,7 @@ function hm(F){const M=new THREE.Matrix3();if(!F.q)return M;const q=F.q,h=solveH
 /* ---------- 3B sahne ---------- */
 const view=$('view'),R=new THREE.WebGLRenderer({antialias:true});view.appendChild(R.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xe4e9f0);
-const cam=new THREE.PerspectiveCamera(45,1,.02,300),ctl=new THREE.OrbitControls(cam,R.domElement);
+const cam=new THREE.PerspectiveCamera(45,1,.05,200),ctl=new THREE.OrbitControls(cam,R.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x8892a0,.95));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(5,8,4);scene.add(dl);
 const roomG=new THREE.Group(),elG=new THREE.Group();scene.add(roomG,elG);
 const gnd=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshBasicMaterial({color:0xcdd5df}));gnd.rotation.x=-Math.PI/2;scene.add(gnd);
@@ -73,13 +73,13 @@ const FS='uniform sampler2D map;uniform mat3 H;uniform vec3 col;uniform float ha
 const FM={};
 function buildRoom(){
   while(roomG.children.length){const o=roomG.children.pop();o.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose();});}
-  const{w:W,d:D,h:H,t:T}=P.room;gnd.position.y=-T-.002;
-  const slab={front:[[W+2*T,H,T],[0,H/2,-D/2-T/2]],back:[[W+2*T,H,T],[0,H/2,D/2+T/2]],left:[[T,H,D],[-W/2-T/2,H/2,0]],right:[[T,H,D],[W/2+T/2,H/2,0]],
-    floor:[[W+2*T,T,D+2*T],[0,-T/2,0]],ceil:[[W+2*T,T,D+2*T],[0,H+T/2,0]]};
+  const{w:W,d:D,h:H,t:T}=P.room,E=.006;gnd.position.y=-T-.03;
+  const slab={front:[[W+2*T,H,T],[0,H/2,-D/2-T/2-E]],back:[[W+2*T,H,T],[0,H/2,D/2+T/2+E]],left:[[T,H,D],[-W/2-T/2-E,H/2,0]],right:[[T,H,D],[W/2+T/2+E,H/2,0]],
+    floor:[[W+2*T,T,D+2*T],[0,-T/2-E,0]],ceil:[[W+2*T,T,D+2*T],[0,H+T/2+E,0]]};
   FACES.forEach(f=>{const F=P.faces[f],[bl,br,tr,tl]=fq(f),grp=new THREE.Group(),g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute([...bl,...br,...tr,...tl],3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));g.setIndex([0,1,2,0,2,3]);
-    const m=new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,uniforms:{map:{value:F.tex},H:{value:hm(F)},
+    const m=new THREE.ShaderMaterial({polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,vertexShader:VS,fragmentShader:FS,uniforms:{map:{value:F.tex},H:{value:hm(F)},
       col:{value:new THREE.Color(f==='floor'?0xb7b1a6:0xe9e6df)},has:{value:F.tex&&F.q?1:0}}});
     grp.add(new THREE.Mesh(g,m));FM[f]=m;
     const sg=new THREE.BoxGeometry(...slab[f][0]),sm=new THREE.Mesh(sg,new THREE.MeshStandardMaterial({color:0xd9d6cf,roughness:.9}));
@@ -111,7 +111,7 @@ function resize(){const w=view.parentElement.clientWidth||800,h=Math.max(380,Mat
 /* ---------- Fotoğraf yükleme + köşe işaretleme ---------- */
 function setImg(f,img){const s=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
   c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  const F=P.faces[f];F.cv=c;if(F.tex)F.tex.dispose();F.tex=new THREE.CanvasTexture(c);F.tex.minFilter=F.tex.magFilter=THREE.LinearFilter;F.tex.generateMipmaps=false;
+  const F=P.faces[f];F.cv=c;if(F.tex)F.tex.dispose();F.tex=new THREE.CanvasTexture(c);F.tex.magFilter=THREE.LinearFilter;F.tex.minFilter=THREE.LinearMipmapLinearFilter;F.tex.generateMipmaps=true;F.tex.anisotropy=R.capabilities.getMaxAnisotropy();
   F.q=F.q||[[.1,.1],[.9,.1],[.9,.9],[.1,.9]];}
 function loadUrl(f,u,cb){const im=new Image();im.onload=()=>{setImg(f,im);cb&&cb();};im.src=u;}
 const ed=$('ed'),ex=ed.getContext('2d');let drag=-1;
