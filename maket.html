@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reyhani Maket · Fotoğraftan Yapı Modeli</title>
+<style>
+:root{--bg:#0b1322;--card:#121c31;--fg:#e8eef8;--mut:#8da0bd;--acc:#4cc9f0;--line:#243452}
+@media(prefers-color-scheme:light){:root{--bg:#eef2f8;--card:#fff;--fg:#0b1730;--mut:#52627f;--line:#d5deec}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+.app{display:grid;grid-template-columns:340px 1fr;gap:12px;padding:12px;min-height:100vh}@media(max-width:900px){.app{grid-template-columns:1fr}}
+aside section,main{background:var(--card);border-radius:12px;padding:12px;margin-bottom:12px}main{margin:0}
+h3{margin:0 0 8px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+input,select{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px;width:100%}
+button,.b{background:var(--acc);color:#04202b;border:0;border-radius:7px;padding:6px 10px;font-weight:600;cursor:pointer;font-size:13px}
+button.g,.b.g{background:transparent;color:var(--fg);border:1px solid var(--line)}button.on{outline:2px solid var(--acc)}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}.row label{font-size:11px;color:var(--mut)}
+.fr{display:grid;grid-template-columns:1fr 14px auto auto;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.el{padding:6px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer}.el.sel{border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.warn{color:#ff6b6b}small{color:var(--mut)}
+#view,#v2{border-radius:8px;overflow:hidden;background:#e4e9f0}#ed{width:100%;display:block;touch-action:none;background:#000}
+</style></head><body>
+<div class="app">
+<aside>
+ <section><h3>1 · Oda ölçüsü (metre)</h3>
+  <div class="row"><div><label>En</label><input id="rw" type="number" step=".1" value="4"></div><div><label>Derinlik</label><input id="rd" type="number" step=".1" value="3"></div>
+  <div><label>Yükseklik</label><input id="rh" type="number" step=".1" value="2.7"></div><div><label>Duvar kal.</label><input id="rt" type="number" step=".01" value=".15"></div></div>
+  <small id="roomInfo"></small></section>
+ <section><h3>2 · Yüzeyler (her yüzey için foto)</h3><div id="faces"></div>
+  <small>Aynı noktadan 4 duvarın fotoğrafını çekin. Her fotoğrafta duvarın 4 köşesini işaretleyin; zemin/tavan fotoğrafı isteğe bağlı.</small></section>
+ <section><h3>3 · Elemanlar (BIM)</h3><button id="addEl">+ Cam bölme ekle</button><div id="els"></div><div id="elForm"></div></section>
+ <section><h3>4 · Metraj & dosya</h3><div id="qty"></div>
+  <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button id="csv">CSV</button><button id="save" class="g">Projeyi kaydet</button><label class="b g">Aç<input id="load" type="file" accept=".json" hidden></label></div></section>
+</aside>
+<main>
+ <div class="tabs"><button id="t3" class="on">3B Maket</button><button id="t2" class="g">Fotoğraf işaretle</button><span style="flex:1"></span>
+  <button id="mOut" class="on">Dış maket</button><button id="mIn" class="g">İç gezinti</button></div>
+ <div id="v3"><div id="view"></div></div>
+ <div id="v2" hidden><canvas id="ed"></canvas><p><small id="edh"></small></p></div>
+</main></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const FACES=['front','right','back','left','floor','ceil'],FN={front:'Ön duvar',right:'Sağ duvar',back:'Arka duvar',left:'Sol duvar',floor:'Zemin',ceil:'Tavan'};
+const P={room:{w:4,d:3,h:2.7,t:.15},faces:{},els:[],sel:-1,cur:'front',mode:'out'};
+FACES.forEach(f=>P.faces[f]={cv:null,tex:null,q:null,vis:true});
+const RAL={'7016':0x383e42,'9016':0xf4f4f0,'ahsap':0x8b5a2b},TINT={seffaf:0xcfe9ee,fume:0x555a60,bronz:0x8a6a4a};
+
+/* ---------- Geometri ---------- */
+function fq(f){const{w:W,d:D,h:H}=P.room,a=W/2,b=D/2;  // [sol-alt, sağ-alt, sağ-üst, sol-üst] — oda İÇİNDEN bakışla
+ return{front:[[-a,0,-b],[a,0,-b],[a,H,-b],[-a,H,-b]],right:[[a,0,-b],[a,0,b],[a,H,b],[a,H,-b]],
+  back:[[a,0,b],[-a,0,b],[-a,H,b],[a,H,b]],left:[[-a,0,b],[-a,0,-b],[-a,H,-b],[-a,H,b]],
+  floor:[[-a,0,b],[a,0,b],[a,0,-b],[-a,0,-b]],ceil:[[-a,H,-b],[a,H,-b],[a,H,b],[-a,H,b]]}[f];}
+const wallW=f=>{const[a,b]=fq(f);return Math.hypot(b[0]-a[0],b[2]-a[2]);};
+function solveH(s,d){const A=[];for(let i=0;i<4;i++){const[x,y]=s[i],[u,v]=d[i];A.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v]);}
+ for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;if(Math.abs(A[p][c])<1e-12)return null;[A[c],A[p]]=[A[p],A[c]];
+  for(let r=0;r<8;r++){if(r===c)continue;const k=A[r][c]/A[c][c];for(let j=c;j<9;j++)A[r][j]-=k*A[c][j];}}
+ return A.map((r,i)=>r[8]/r[i]);}
+function hm(F){const M=new THREE.Matrix3();if(!F.q)return M;const q=F.q,h=solveH([[0,0],[1,0],[1,1],[0,1]],[q[3],q[2],q[1],q[0]]);
+ return h?M.set(h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1):M;}
+
+/* ---------- 3B sahne ---------- */
+const view=$('view'),R=new THREE.WebGLRenderer({antialias:true});view.appendChild(R.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xe4e9f0);
+const cam=new THREE.PerspectiveCamera(45,1,.02,300),ctl=new THREE.OrbitControls(cam,R.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8892a0,.95));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(5,8,4);scene.add(dl);
+const roomG=new THREE.Group(),elG=new THREE.Group();scene.add(roomG,elG);
+const gnd=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshBasicMaterial({color:0xcdd5df}));gnd.rotation.x=-Math.PI/2;scene.add(gnd);
+const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+const FS='uniform sampler2D map;uniform mat3 H;uniform vec3 col;uniform float has;varying vec2 vUv;'+
+ 'void main(){vec3 q=H*vec3(vUv,1.);vec2 t=q.xy/q.z;vec3 c=col;'+
+ 'if(has>.5&&t.x>=0.&&t.x<=1.&&t.y>=0.&&t.y<=1.)c=texture2D(map,vec2(t.x,1.-t.y)).rgb;gl_FragColor=vec4(c,1.);}';
+const FM={};
+function buildRoom(){
+  while(roomG.children.length){const o=roomG.children.pop();o.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose();});}
+  const{w:W,d:D,h:H,t:T}=P.room;gnd.position.y=-T-.002;
+  const slab={front:[[W+2*T,H,T],[0,H/2,-D/2-T/2]],back:[[W+2*T,H,T],[0,H/2,D/2+T/2]],left:[[T,H,D],[-W/2-T/2,H/2,0]],right:[[T,H,D],[W/2+T/2,H/2,0]],
+    floor:[[W+2*T,T,D+2*T],[0,-T/2,0]],ceil:[[W+2*T,T,D+2*T],[0,H+T/2,0]]};
+  FACES.forEach(f=>{const F=P.faces[f],[bl,br,tr,tl]=fq(f),grp=new THREE.Group(),g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([...bl,...br,...tr,...tl],3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));g.setIndex([0,1,2,0,2,3]);
+    const m=new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,uniforms:{map:{value:F.tex},H:{value:hm(F)},
+      col:{value:new THREE.Color(f==='floor'?0xb7b1a6:0xe9e6df)},has:{value:F.tex&&F.q?1:0}}});
+    grp.add(new THREE.Mesh(g,m));FM[f]=m;
+    const sg=new THREE.BoxGeometry(...slab[f][0]),sm=new THREE.Mesh(sg,new THREE.MeshStandardMaterial({color:0xd9d6cf,roughness:.9}));
+    sm.position.set(...slab[f][1]);grp.add(sm);
+    const ed=new THREE.LineSegments(new THREE.EdgesGeometry(sg),new THREE.LineBasicMaterial({color:0x4a5568}));ed.position.copy(sm.position);grp.add(ed);
+    grp.visible=F.vis;grp.userData.f=f;roomG.add(grp);});
+  $('roomInfo').textContent=`Zemin ${(W*D).toFixed(2)} m² · hacim ${(W*D*H).toFixed(2)} m³ · duvar alanı ${(2*(W+D)*H).toFixed(2)} m²`;
+}
+function buildEls(){
+  while(elG.children.length){const o=elG.children.pop();o.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose();});}
+  P.els.forEach(e=>{const[bl,br]=fq(e.face),B=new THREE.Vector3(...bl),dx=new THREE.Vector3(...br).sub(B).normalize(),up=new THREE.Vector3(0,1,0),n=new THREE.Vector3().crossVectors(dx,up);
+    const g=new THREE.Group(),fp=.045,pm=new THREE.MeshStandardMaterial({color:RAL[e.ral],metalness:.6,roughness:.4}),
+      gm=new THREE.MeshPhysicalMaterial({color:TINT[e.tint],transparent:true,opacity:e.tint==='seffaf'?.25:.45,roughness:.05,metalness:.1,side:THREE.DoubleSide,depthWrite:false});
+    const box=(w,h,d,x,y,z,m)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);g.add(b);};
+    box(e.w,fp,.07,e.w/2,e.h-fp/2,0,pm);box(e.w,fp,.07,e.w/2,fp/2,0,pm);
+    const cw=(e.w-fp)/e.n;
+    for(let i=0;i<=e.n;i++)box(fp*.8,e.h,.07,i*cw+fp/2,e.h/2,0,pm);
+    for(let i=0;i<e.n;i++)box(cw-fp*.8,e.h-2*fp,e.t/1000,(i+.5)*cw+fp/2,e.h/2,(i%2?.016:-.016),gm);
+    const M=new THREE.Matrix4().makeBasis(dx,up,n);M.setPosition(B.clone().addScaledVector(dx,e.x).addScaledVector(up,e.y).addScaledVector(n,.06));
+    g.applyMatrix4(M);elG.add(g);});
+}
+function setView(m){P.mode=m;const{w:W,d:D,h:H}=P.room;
+  if(m==='out'){const r=Math.max(W,D,H)*2;cam.fov=45;cam.position.set(r*.6,r*.7,r);ctl.target.set(0,H/2,0);ctl.enableZoom=true;ctl.enablePan=true;ctl.rotateSpeed=1;ctl.minDistance=.5;ctl.maxDistance=60;}
+  else{const y=Math.min(1.6,H*.6);cam.fov=75;cam.position.set(0,y,0);ctl.target.set(0,y,-.01);ctl.enableZoom=false;ctl.enablePan=false;ctl.rotateSpeed=-.45;ctl.minDistance=0;}
+  cam.updateProjectionMatrix();ctl.update();$('mOut').className=m==='out'?'on':'g';$('mIn').className=m==='in'?'on':'g';}
+function resize(){const w=view.parentElement.clientWidth||800,h=Math.max(380,Math.min(780,innerHeight-150));R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();}
+(function loop(){requestAnimationFrame(loop);R.render(scene,cam);})();
+
+/* ---------- Fotoğraf yükleme + köşe işaretleme ---------- */
+function setImg(f,img){const s=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const F=P.faces[f];F.cv=c;if(F.tex)F.tex.dispose();F.tex=new THREE.CanvasTexture(c);F.tex.minFilter=F.tex.magFilter=THREE.LinearFilter;F.tex.generateMipmaps=false;
+  F.q=F.q||[[.1,.1],[.9,.1],[.9,.9],[.1,.9]];}
+function loadUrl(f,u,cb){const im=new Image();im.onload=()=>{setImg(f,im);cb&&cb();};im.src=u;}
+const ed=$('ed'),ex=ed.getContext('2d');let drag=-1;
+function drawEd(){const F=P.faces[P.cur];
+  if(!F.cv){ed.width=800;ed.height=420;ex.fillStyle='#000';ex.fillRect(0,0,800,420);ex.fillStyle='#8da0bd';ex.font='22px sans-serif';ex.fillText('Bu yüzey için önce fotoğraf yükleyin ('+FN[P.cur]+')',150,215);$('edh').textContent='';return;}
+  const W=F.cv.width,H=F.cv.height;ed.width=W;ed.height=H;ex.drawImage(F.cv,0,0);const s=W/Math.max(ed.clientWidth,300),q=F.q.map(p=>[p[0]*W,p[1]*H]);
+  ex.fillStyle='rgba(76,201,240,.18)';ex.strokeStyle='#4cc9f0';ex.lineWidth=2.5*s;ex.beginPath();q.forEach((p,i)=>i?ex.lineTo(...p):ex.moveTo(...p));ex.closePath();ex.fill();ex.stroke();
+  const L=['sol-üst','sağ-üst','sağ-alt','sol-alt'];ex.font=`${14*s}px sans-serif`;
+  q.forEach((p,i)=>{ex.fillStyle=i?'#4cc9f0':'#ff4d6d';ex.beginPath();ex.arc(p[0],p[1],10*s,0,7);ex.fill();ex.fillStyle='#fff';ex.fillText(L[i],p[0]+12*s,p[1]-8*s);});
+  $('edh').textContent=`${FN[P.cur]}: bu duvarın gerçek 4 köşesine noktaları sürükleyin (köşeler fotoğrafta görünmüyorsa görünen kenarlara oturtun ve ölçüyü buna göre girin).`;}
+const pt=e=>{const b=ed.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height];};
+ed.onpointerdown=e=>{const F=P.faces[P.cur];if(!F.cv)return;const p=pt(e),r=30/ed.getBoundingClientRect().width;let b=-1,bd=1e9;
+  F.q.forEach((c,i)=>{const d=Math.hypot(c[0]-p[0],(c[1]-p[1])*F.cv.height/F.cv.width);if(d<bd){bd=d;b=i;}});if(bd<r){drag=b;ed.setPointerCapture(e.pointerId);}};
+ed.onpointermove=e=>{if(drag<0)return;const F=P.faces[P.cur],p=pt(e);F.q[drag]=[Math.min(1,Math.max(0,p[0])),Math.min(1,Math.max(0,p[1]))];
+  if(FM[P.cur]){FM[P.cur].uniforms.H.value=hm(F);FM[P.cur].uniforms.map.value=F.tex;FM[P.cur].uniforms.has.value=1;}drawEd();};
+ed.onpointerup=ed.onpointercancel=()=>{drag=-1;};
+
+/* ---------- Arayüz ---------- */
+function tab(t){$('v3').hidden=t!=='3';$('v2').hidden=t!=='2';$('t3').className=t==='3'?'on':'g';$('t2').className=t==='2'?'on':'g';if(t==='2')drawEd();else resize();}
+function renderFaces(){$('faces').innerHTML=FACES.map(f=>{const F=P.faces[f];return`<div class="fr"><label><input type="checkbox" data-v="${f}" ${F.vis?'checked':''} style="width:auto"> ${FN[f]}</label><span>${F.cv?'✓':''}</span>
+ <label class="b g">Foto<input type="file" accept="image/*" hidden data-f="${f}"></label><button class="g" data-m="${f}">İşaretle</button></div>`;}).join('');}
+$('faces').onchange=e=>{const t=e.target;
+  if(t.dataset.v){P.faces[t.dataset.v].vis=t.checked;roomG.children.forEach(g=>{if(g.userData.f===t.dataset.v)g.visible=t.checked;});}
+  if(t.dataset.f&&t.files[0]){const f=t.dataset.f,u=URL.createObjectURL(t.files[0]);loadUrl(f,u,()=>{URL.revokeObjectURL(u);buildRoom();renderFaces();P.cur=f;tab('2');});}};
+$('faces').onclick=e=>{const f=e.target.dataset.m;if(f){P.cur=f;tab('2');}};
+['rw','rd','rh','rt'].forEach(id=>$(id).oninput=()=>{const v=k=>Math.max(.1,+$(k).value||1);P.room={w:v('rw'),d:v('rd'),h:v('rh'),t:Math.max(.02,+$('rt').value||.15)};buildRoom();buildEls();qty();});
+$('t3').onclick=()=>tab('3');$('t2').onclick=()=>tab('2');$('mOut').onclick=()=>{tab('3');setView('out');};$('mIn').onclick=()=>{tab('3');setView('in');};
+
+/* ---------- BIM elemanları + metraj ---------- */
+const nm=e=>`Cam bölme ${P.els.indexOf(e)+1}`;
+function calc(e){const fp=.045,cw=(e.w-fp)/e.n,pw=cw-fp*.8,ph=e.h-2*fp,area=e.n*pw*ph;return{area,prof:2*e.w+(e.n+1)*e.h,kg:area*e.t*2.5,over:e.x+e.w>wallW(e.face)+1e-6||e.y+e.h>P.room.h+1e-6};}
+function renderEls(){$('els').innerHTML=P.els.map((e,i)=>`<div class="el ${i===P.sel?'sel':''}" data-i="${i}">${nm(e)} · ${FN[e.face]} · ${e.w.toFixed(2)}×${e.h.toFixed(2)} m <button class="g" data-d="${i}" style="float:right">Sil</button></div>`).join('');
+  const e=P.els[P.sel];if(!e){$('elForm').innerHTML='';return;}
+  const num=(k,l,st)=>`<div><label>${l}</label><input type="number" step="${st}" data-k="${k}" value="${e[k]}"></div>`,
+    sel=(k,l,o)=>`<div><label>${l}</label><select data-k="${k}">${o.map(x=>`<option ${x[0]==e[k]?'selected':''} value="${x[0]}">${x[1]}</option>`).join('')}</select></div>`;
+  $('elForm').innerHTML=`<div class="row" style="grid-template-columns:1fr 1fr">${sel('face','Duvar',FACES.slice(0,4).map(f=>[f,FN[f]]))}${num('n','Kanat sayısı',1)}
+   ${num('x','Soldan (m)',.05)}${num('y','Zeminden (m)',.05)}${num('w','Genişlik (m)',.05)}${num('h','Yükseklik (m)',.05)}${num('t','Cam kalınlığı (mm)',1)}
+   ${sel('ral','Profil',[['7016','RAL 7016 antrasit'],['9016','RAL 9016 beyaz'],['ahsap','Ahşap desen']])}${sel('tint','Cam',[['seffaf','Şeffaf'],['fume','Füme'],['bronz','Bronz']])}</div>`;}
+$('elForm').oninput=$('elForm').onchange=e=>{const k=e.target.dataset.k,el=P.els[P.sel];if(!k||!el)return;
+  el[k]=['face','ral','tint'].includes(k)?e.target.value:Math.max(k==='x'||k==='y'?0:.01,+e.target.value||0);if(k==='n')el.n=Math.max(1,Math.round(el.n));buildEls();qty();};
+$('els').onclick=e=>{const d=e.target.dataset.d;if(d!==undefined){P.els.splice(+d,1);P.sel=-1;}else{const c=e.target.closest('.el');if(c)P.sel=+c.dataset.i;}renderEls();buildEls();qty();};
+$('addEl').onclick=()=>{const{w:W,h:H}=P.room;P.els.push({face:'front',x:+(W*.1).toFixed(2),y:0,w:+Math.min(W*.8,2.4).toFixed(2),h:+Math.min(H,2.2).toFixed(2),n:4,t:8,ral:'7016',tint:'seffaf'});P.sel=P.els.length-1;renderEls();buildEls();qty();};
+function qty(){let G=0,L=0,K=0;const rows=P.els.map(e=>{const c=calc(e);G+=c.area;L+=c.prof;K+=c.kg;return`<tr><td>${nm(e)}${c.over?' <span class="warn">⚠ taşıyor</span>':''}</td><td>${c.area.toFixed(2)}</td><td>${c.prof.toFixed(2)}</td><td>${c.kg.toFixed(0)}</td></tr>`;}).join('');
+  $('qty').innerHTML=`<table><tr><th>Eleman</th><th>Cam m²</th><th>Profil m</th><th>Cam kg</th></tr>${rows}<tr><td><b>Toplam</b></td><td><b>${G.toFixed(2)}</b></td><td><b>${L.toFixed(2)}</b></td><td><b>${K.toFixed(0)}</b></td></tr></table>`;}
+const dl_=(n,t,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click();};
+$('csv').onclick=()=>dl_('metraj.csv','\ufeffEleman;Duvar;En(m);Boy(m);Kanat;Cam(mm);Profil;Cam(m2);Profil(m);Cam(kg)\n'+P.els.map(e=>{const c=calc(e);return[nm(e),FN[e.face],e.w,e.h,e.n,e.t,e.ral,c.area.toFixed(3),c.prof.toFixed(2),c.kg.toFixed(1)].join(';');}).join('\n'),'text/csv');
+$('save').onclick=()=>{const fc={};FACES.forEach(f=>{const F=P.faces[f];fc[f]={url:F.cv?F.cv.toDataURL('image/jpeg',.82):null,q:F.q,vis:F.vis};});
+  dl_('reyhani-maket.json',JSON.stringify({v:1,room:P.room,els:P.els,faces:fc}),'application/json');};
+$('load').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const j=JSON.parse(await fl.text());P.room=j.room;P.els=j.els||[];P.sel=-1;
+  ['rw','rd','rh','rt'].forEach((id,i)=>$(id).value=[P.room.w,P.room.d,P.room.h,P.room.t][i]);
+  await Promise.all(FACES.map(f=>new Promise(r=>{const F=P.faces[f],s=j.faces&&j.faces[f];F.vis=s?s.vis!==false:true;F.q=s?s.q:null;F.cv=null;if(s&&s.url)loadUrl(f,s.url,()=>{F.q=s.q;r();});else r();})));
+  renderFaces();renderEls();buildRoom();buildEls();qty();setView(P.mode);};
+
+addEventListener('resize',()=>{resize();});
+renderFaces();buildRoom();qty();resize();setView('out');
+</script></body></html>
