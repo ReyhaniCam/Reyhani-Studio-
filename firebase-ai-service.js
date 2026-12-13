@@ -4,6 +4,8 @@
   const AYARLAR = {
     whatsapp: '905323160133',
     AI_KOPRU_URL: 'https://reyhani-ai.emirryhni.workers.dev',
+    AI_KAPALI: false,        // true = hiçbir yapay zekâ çağrısı yapılmaz
+    AI_SAHNE_KAPALI: true,   // true = sahne algılama (Moondream) kapalı, kota yalnızca render'a gider; piksel analizi yeterli
     firebase: {
       apiKey: 'BURAYA_FIREBASE_API_KEY',
       authDomain: 'BURAYA_AUTH_DOMAIN',
@@ -315,7 +317,7 @@
   }
 
   window.StudioService = {
-    hasAiKey: () => AYARLAR.AI_KOPRU_URL.startsWith('https://'),
+    hasAiKey: () => !AYARLAR.AI_KAPALI && AYARLAR.AI_KOPRU_URL.startsWith('https://'),
     debug: () => true,
 
     useQuota: async () => ({ ok: true, left: 999 }),
@@ -455,6 +457,7 @@
     },
 
     generateAiPreview: async (imageBase64, maskImageBase64, prompt, size, has3dGuide) => {
+      if (AYARLAR.AI_KAPALI) return { ok: false, reason: 'AI kapalı (ücretsiz mod)' };
       try {
         const refImageBase64 = await loadReferenceBase64(lastContext.catId, lastContext.sel);
         const payload = {
@@ -485,7 +488,7 @@
 
     /* Fotoğraftaki balkonun yerini/tipini yapay zekâya sorar (köşe algılama için tohum bilgisi) */
     analyzeScene: async (imageDataUrl, w, h) => {
-      if (aiSceneBlocked) return { ok: false };   // kota dolduysa tekrar tekrar sorma
+      if (AYARLAR.AI_KAPALI || AYARLAR.AI_SAHNE_KAPALI || aiSceneBlocked) return { ok: false };   // kota dolduysa tekrar tekrar sorma
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 20000);
       try {

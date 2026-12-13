@@ -1852,7 +1852,7 @@
         try {
           await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
           cap = 'AI ile giydirilmiş görsel';
-          badgeTxt = 'AI FLUX-2-DEV Render' + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
+          badgeTxt = 'AI FLUX-2 Klein Render' + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
         } catch (e) { ai = { ok: false, reason: 'görsel işlenemedi' }; }
       }
       $('renderBadge').classList.remove('warn');
