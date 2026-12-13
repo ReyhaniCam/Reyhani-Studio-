@@ -1265,6 +1265,7 @@
   }
 
   function applyViewMode(mode, silent) {
+    if (window.ThreeStudio && ThreeStudio.setSway) { ThreeStudio.setSway(false); S.swaying = false; if ($('swayBtn')) $('swayBtn').classList.remove('sel'); }
     let m = mode;
     if (m !== 'none' && !img) { if (!silent) toast('Önce bir fotoğraf yükleyin veya “Örnek Balkon Yükle”ye basın.'); m = 'none'; }
     if (m === 'match' && !canMatch()) {
@@ -1285,6 +1286,17 @@
 
   document.querySelectorAll('.view-mode-btn').forEach((b) => b.addEventListener('click', () => applyViewMode(b.dataset.mode, false)));
 
+  /* 🎬 Canlandır: fotoğraftaki balkon eşleşmişse kamera hafifçe salınır (2.5B animasyon) */
+  if ($('swayBtn')) $('swayBtn').addEventListener('click', () => {
+    if (S.swaying) { applyViewMode(canMatch() ? 'match' : 'free', true); return; }
+    if (!canMatch()) { toast('Önce balkonu algılayın veya köşeleri fotoğrafa oturtun.'); return; }
+    applyViewMode('free', true);
+    const ok = window.ThreeStudio && ThreeStudio.setSway(true);
+    if (!ok) { applyViewMode('match', true); toast('Animasyon başlatılamadı: köşeleri kontrol edin.'); return; }
+    S.swaying = true; $('swayBtn').classList.add('sel');
+    document.querySelectorAll('.view-mode-btn').forEach((b) => b.classList.remove('sel'));
+  });
+
   /* Kamera butonları oturtma modundayken serbest moda geçirir (tek tıkla döndürmeye başlanır) */
   document.querySelectorAll('.cam-btn').forEach((b) => b.addEventListener('click', () => {
     if (S.viewMode === 'match' && img && b.dataset.cam !== 'fit') applyViewMode('free', true);
@@ -1300,6 +1312,7 @@
   if ($('bake3dBtn')) {
     $('bake3dBtn').addEventListener('click', () => {
       if (!img) { toast('Önce bir fotoğraf yükleyin veya “Örnek Balkon Yükle”ye basın.'); return; }
+      if (S.swaying) applyViewMode(canMatch() ? 'match' : 'free', true);
       if (S.viewMode === 'none') applyViewMode(canMatch() ? 'match' : 'free', true);
       if (!window.ThreeStudio) return;
       const dataUrl = window.ThreeStudio.captureComposite(img, view.width, view.height);
@@ -1808,6 +1821,7 @@
       }
 
       const wait = new Promise((r) => setTimeout(r, 900));
+      S.lastGuide = null;
       let guideDataUrl = S.baked3dDataUrl || null;
       if (!guideDataUrl && window.ThreeStudio && img && (S.tool === '3d-flat' || S.tool === '3d-l')) {
         const prevMode = S.viewMode;
@@ -1818,6 +1832,7 @@
         } catch (e) { guideDataUrl = null; }
         if (prevMode !== S.viewMode) applyViewMode(prevMode, true);
       }
+      S.lastGuide = guideDataUrl || null;
       let ai = null;
       if (svc && svc.hasAiKey()) {
         try {
@@ -1832,7 +1847,7 @@
 
       showResult(!!(ai && ai.ok));
       let cap = 'Teknik doğrama & cam önizlemesi';
-      let badgeTxt = (S.baked3dDataUrl ? '3B Model + Fotoğraf Birleşimi' : 'Teknik Önizleme') + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
+      let badgeTxt = ((S.baked3dDataUrl || S.lastGuide) ? '3B Model + Fotoğraf Birleşimi' : 'Teknik Önizleme') + (S.selectedCatalog ? ' • ' + S.selectedCatalog.title : '');
       if (ai && ai.ok) {
         try {
           await svc.renderAiResult(ai.dataUrl, ai.inp, img, mask, $('maskCanvas'));
@@ -1844,10 +1859,10 @@
       $('aiAlert').hidden = true;
       if (ai && !ai.ok) {
         console.warn('AI kullanılamadı, teknik render gösterildi:', ai.reason);
-        badgeTxt = '3B Teknik Önizleme (AI Yanıt Vermedi)';
+        badgeTxt = ((S.baked3dDataUrl || S.lastGuide) ? '3B Model + Fotoğraf Birleşimi' : '3B Teknik Önizleme') + ' (AI Yanıt Vermedi)';
         $('renderBadge').classList.add('warn');
         $('aiAlert').textContent = (/4006|neurons|allocation/i.test(String(ai.reason || ''))
-          ? '⚠️ Yapay zekânın günlük ücretsiz kotası doldu (Cloudflare). Yarın yenilenir. Şimdilik 3B perspektif teknik önizleme gösteriliyor.'
+          ? '⚠️ Yapay zekânın günlük ücretsiz kotası doldu (Cloudflare). Yarın yenilenir. Şimdilik fotoğrafa oturtulmuş 3B model birleşimi gösteriliyor.'
           : '⚠️ Yapay zeka sunucusundan yanıt alınamadı (' + (ai.reason || 'Bilinmeyen hata') + '). 3B perspektif teknik önizleme gösteriliyor.');
         $('aiAlert').hidden = false;
       }
@@ -1875,13 +1890,14 @@
     o.width = r.width = view.width; o.height = r.height = view.height;
     o.getContext('2d').drawImage(img, 0, 0, o.width, o.height);
 
-    if (S.baked3dDataUrl && !hasAiResult) {
+    const fallbackComposite = S.baked3dDataUrl || S.lastGuide;
+    if (fallbackComposite && !hasAiResult) {
       const bImg = new Image();
       bImg.onload = () => {
         r.getContext('2d').drawImage(bImg, 0, 0, r.width, r.height);
         syncSliderCanvases();
       };
-      bImg.src = S.baked3dDataUrl;
+      bImg.src = fallbackComposite;
     } else {
       renderTechnicalGlass(r);
     }

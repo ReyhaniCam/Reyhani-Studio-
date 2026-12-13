@@ -164,6 +164,7 @@
     if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
 
     const scene = new THREE.Scene();
+    let defaultEnv = null, photoEnv = null, reflTex = null, shadeTex = null;
     /* Prosedurel çevre haritası: cam ve alüminyum profillerin gerçekçi yansıma alması için */
     if (typeof THREE.PMREMGenerator !== 'undefined') {
       try {
@@ -185,8 +186,33 @@
         if (THREE.sRGBEncoding) eqTex.encoding = THREE.sRGBEncoding;
         const pmrem = new THREE.PMREMGenerator(renderer);
         scene.environment = pmrem.fromEquirectangular(eqTex).texture;
+        defaultEnv = scene.environment;
         eqTex.dispose();
         pmrem.dispose();
+      } catch (e) {}
+    }
+
+    /* Fotoğrafın kendi renk ve ışığından çevre haritası: cam ve profiller sahnenin renklerini yansıtır */
+    function setPhotoEnvironment(imgEl) {
+      if (typeof THREE.PMREMGenerator === 'undefined') return;
+      try {
+        if (photoEnv) { photoEnv.dispose(); photoEnv = null; }
+        if (!imgEl) { if (defaultEnv) scene.environment = defaultEnv; return; }
+        const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+        const x = c.getContext('2d');
+        try { x.filter = 'blur(10px)'; } catch (e) {}
+        x.drawImage(imgEl, -20, -10, 296, 148);
+        try { x.filter = 'none'; } catch (e) {}
+        const g = x.createLinearGradient(0, 0, 0, 128);            // üst yarı gökyüzü aydınlığı, alt yarı zemin gölgesi
+        g.addColorStop(0, 'rgba(210,230,250,0.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0.0)'); g.addColorStop(1, 'rgba(30,30,34,0.45)');
+        x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+        const tex = new THREE.CanvasTexture(c);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+        const pm = new THREE.PMREMGenerator(renderer);
+        photoEnv = pm.fromEquirectangular(tex).texture;
+        scene.environment = photoEnv;
+        tex.dispose(); pm.dispose();
       } catch (e) {}
     }
     const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 100);
@@ -280,9 +306,9 @@
       return new THREE.MeshPhysicalMaterial({
         color: glassCfg.hex,
         transparent: true,
-        opacity: forceOp !== undefined ? forceOp : glassCfg.op,
+        opacity: forceOp !== undefined ? forceOp : (cfg.colorId === 'fume' || cfg.colorId === 'bronz' || cfg.colorId === 'yesil' ? glassCfg.op : 0.16),
         roughness: Math.max(0.02, 0.22 - gloss * 0.18),
-        metalness: 0.12,
+        metalness: 0.0,
         reflectivity: Math.min(1, gloss + 0.15),
         clearcoat: 1.0,
         clearcoatRoughness: 0.05,
@@ -294,6 +320,7 @@
     /* Yüklenen fotoğrafı 3B kabartmalı sahne duvarına dök */
     function rebuildPhotoBackdrop() {
       disposeGroup(photoGroup);
+      setPhotoEnvironment(currentPhotoImg && photoMode !== 'none' ? currentPhotoImg : null);
       const bgImg = canvas.parentElement && canvas.parentElement.querySelector('.three-bg-img');
 
       if (!currentPhotoImg || photoMode === 'none') {
@@ -393,6 +420,32 @@
       backdropMesh.scale.set(ph, ph, ph);
       backdropMesh.position.set(has ? (mb.min.x + mb.max.x) / 2 : 0, ph * 0.38, (has ? mb.min.z : 0) - 0.4);
       void asp;
+    }
+
+    /* Camın üzerine gökyüzü yansıması ve çapraz ışık şeritleri (şeffaf cam tek başına "buğulu" görünür) */
+    function getReflTex() {
+      if (reflTex) return reflTex;
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const x = c.getContext('2d');
+      const v = x.createLinearGradient(0, 0, 0, 256);
+      v.addColorStop(0, 'rgba(225,238,250,0.30)'); v.addColorStop(0.45, 'rgba(225,238,250,0.07)'); v.addColorStop(1, 'rgba(20,24,30,0.10)');
+      x.fillStyle = v; x.fillRect(0, 0, 256, 256);
+      const d = x.createLinearGradient(0, 0, 256, 256);
+      d.addColorStop(0.18, 'rgba(255,255,255,0)'); d.addColorStop(0.28, 'rgba(255,255,255,0.20)'); d.addColorStop(0.36, 'rgba(255,255,255,0)');
+      d.addColorStop(0.58, 'rgba(255,255,255,0)'); d.addColorStop(0.64, 'rgba(255,255,255,0.12)'); d.addColorStop(0.70, 'rgba(255,255,255,0)');
+      x.fillStyle = d; x.fillRect(0, 0, 256, 256);
+      reflTex = new THREE.CanvasTexture(c);
+      return reflTex;
+    }
+    function getShadeTex() {
+      if (shadeTex) return shadeTex;
+      const c = document.createElement('canvas'); c.width = 8; c.height = 128;
+      const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(0.35, 'rgba(0,0,0,0.14)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 8, 128);
+      shadeTex = new THREE.CanvasTexture(c);
+      return shadeTex;
     }
 
     /* 1. CAM BALKON SEGMENTİ */
@@ -497,6 +550,18 @@
           }
           seg.add(pivot);
         }
+      }
+
+      /* Üst tavan gölgesi (içeriye doğru kararan bant) ve cam yansıması: sadece fotoğraf üzerinde */
+      if (photoMode !== 'none' && !isGiyotin) {
+        const shade = new THREE.Mesh(new THREE.PlaneGeometry(segW - 0.04, Math.min(0.5, innerH * 0.3)),
+          new THREE.MeshBasicMaterial({ map: getShadeTex(), transparent: true, depthWrite: false, toneMapped: false }));
+        shade.position.set(0, segH - railH - Math.min(0.5, innerH * 0.3) / 2, -0.02);
+        seg.add(shade);
+        const refl = new THREE.Mesh(new THREE.PlaneGeometry(segW - 0.04, innerH),
+          new THREE.MeshBasicMaterial({ map: getReflTex(), transparent: true, depthWrite: false, toneMapped: false }));
+        refl.position.set(0, railH + innerH / 2, 0.016);
+        seg.add(refl);
       }
 
       if (photoMode === 'none') {
@@ -928,6 +993,7 @@
     }
 
     function setCameraView(mode) {
+      swayBase = null;
       if (mode === 'auto') {
         autoRotate = !autoRotate;
         if (controls) controls.autoRotate = autoRotate;
@@ -943,6 +1009,7 @@
 
     /* mode: 'match' (fotoğrafa oturt) | 'free' / '3d-plane' (serbest 3B) | 'flat-bg' | 'none' */
     function setPhotoMode(imgEl, mode, depthVal) {
+      swayBase = null;
       const wasMatch = matchActive;
       currentPhotoImg = imgEl || null;
       if (typeof depthVal === 'number') photoDepth = depthVal;
@@ -1014,6 +1081,30 @@
       }
     }
 
+    /* Fotoğraftan canlandırma: eşleşen kamerayı model etrafında hafifçe salındırır (fotoğraf gerçek duvara yansıtıldığı için derinlik hissi verir) */
+    let swayBase = null, swayT0 = 0;
+    function setSway(on) {
+      if (!on) {
+        const was = !!swayBase;
+        swayBase = null;
+        if (was && controls && photoMode !== 'flat-bg') syncOrbitToModel();
+        return false;
+      }
+      const sc = computeScene();
+      if (!sc || photoMode !== '3d-plane') return false;
+      const P = sc.pose;
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(P.x[0], P.x[1], P.x[2]), new THREE.Vector3(P.y[0], P.y[1], P.y[2]), new THREE.Vector3(P.z[0], P.z[1], P.z[2])));
+      modelGroup.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(modelGroup);
+      swayBase = { pos: new THREE.Vector3(P.pos[0], P.pos[1], P.pos[2]), q, fov: P.fov, pivot: bb.isEmpty() ? new THREE.Vector3() : bb.getCenter(new THREE.Vector3()) };
+      swayT0 = performance.now();
+      camAnim = null;
+      if (controls) controls.enabled = false;
+      camera.near = 0.05; camera.far = Math.max(100, swayBase.pos.length() * 20);
+      return true;
+    }
+
     function animate() {
       requestAnimationFrame(animate);
       if (canvas.offsetParent === null) return;
@@ -1027,8 +1118,17 @@
         camera.updateProjectionMatrix();
         if (k >= 1) camAnim = null;
       }
-      if (pendingFit && !matchActive) fitCamera(pendingFit);
-      if (controls && !matchActive) controls.update();   // OrbitControls oturtulmuş kamerayı bozmasın
+      if (swayBase) {
+        const s = (performance.now() - swayT0) / 1000;
+        const ang = Math.sin(s * 0.8) * 0.20;                 // yaklaşık ±11°
+        const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+        camera.position.copy(swayBase.pos).sub(swayBase.pivot).applyQuaternion(qy).add(swayBase.pivot);
+        camera.position.y += Math.sin(s * 0.5) * 0.05;
+        camera.quaternion.copy(qy).multiply(swayBase.q);
+        camera.fov = swayBase.fov; camera.updateProjectionMatrix();
+      }
+      if (pendingFit && !matchActive && !swayBase) fitCamera(pendingFit);
+      if (controls && !matchActive && !swayBase) controls.update();   // OrbitControls oturtulmuş kamerayı bozmasın
       renderer.render(scene, camera);
       updateDimOverlay();
     }
@@ -1063,7 +1163,7 @@
     renderer.setClearColor(0x070d18, 1);
     animate();
 
-    return { rebuild, setCameraView, setPhotoMode, setMatchQuad, resize, captureComposite, isMatched: () => matchActive, getMatchInfo: () => matchInfo, _debug: () => ({ camera, modelGroup, photoGroup }) };
+    return { setSway, rebuild, setCameraView, setPhotoMode, setMatchQuad, resize, captureComposite, isMatched: () => matchActive, getMatchInfo: () => matchInfo, _debug: () => ({ camera, modelGroup, photoGroup }) };
   }
 
   let vpStep2 = null;
@@ -1088,6 +1188,10 @@
       this.init();
       if (vpStep2) vpStep2.setPhotoMode(imgEl, mode, depthVal);
       if (vpStep4) vpStep4.setPhotoMode(imgEl, mode, depthVal);
+    },
+    setSway(on) {
+      this.init();
+      return vpStep2 ? vpStep2.setSway(on) : false;
     },
     onEstimate(fn) { estimateHandler = fn; },
     _debug() { return vpStep2 ? vpStep2._debug() : null; },
